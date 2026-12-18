@@ -1,0 +1,3090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chalo Interview — Comedy AI Interview Coach</title>
+
+  <!--
+    ============================================================================
+    SECURITY WARNING:
+    Putting your GEMINI_API_KEY in front-end HTML/JavaScript means anyone who
+    opens DevTools or views the page source can see it. Use this single-file
+    prototype for PERSONAL TESTING only. Move Gemini calls to a small backend
+    server before launching to real users.
+    ============================================================================
+  -->
+
+  <!-- PDF.js (v3 UMD build works cleanly when opening this file in Chrome) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Mammoth.js for browser-side .docx resume text extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS — Restrained dark navy base + single bright teal accent
+       ========================================================================== */
+    :root {
+      --bg-base: #0b1120;
+      --panel-bg: rgba(15, 23, 42, 0.88);
+      --panel-subtle: rgba(30, 41, 59, 0.72);
+      --panel-solid: #111827;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.18);
+      --border-strong: rgba(148, 163, 184, 0.34);
+
+      --accent: #14b8a6;
+      --accent-hover: #0d9488;
+      --accent-tint: rgba(20, 184, 166, 0.14);
+      --focus-ring: rgba(20, 184, 166, 0.35);
+
+      --success: #34d399;
+      --success-bg: rgba(52, 211, 153, 0.12);
+      --warning: #fbbf24;
+      --warning-bg: rgba(251, 191, 36, 0.12);
+      --danger: #f87171;
+      --danger-bg: rgba(248, 113, 113, 0.12);
+
+      --space-1: 8px;
+      --space-2: 16px;
+      --space-3: 24px;
+      --space-4: 32px;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-base);
+      color: var(--text);
+      font-size: 16px;
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    body.reduced-effects #bg-canvas {
+      display: none;
+    }
+
+    /* ==========================================================================
+       HEADER & LAYOUT
+       ========================================================================== */
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 17, 32, 0.82);
+    }
+
+    .topbar-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 12px var(--space-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-1);
+      flex-wrap: wrap;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 16px;
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .logo-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: #0b1120;
+      display: grid;
+      place-items: center;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: color 150ms ease, background-color 150ms ease;
+    }
+
+    .nav-btn:hover { color: var(--text); background: var(--panel-subtle); }
+    .nav-btn.active-toggle { color: var(--accent); border-color: var(--border); background: var(--accent-tint); }
+
+    .main-wrap {
+      flex: 1;
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: var(--space-3) var(--space-2) 48px;
+    }
+
+    .screen {
+      display: none;
+      animation: screenFade 240ms ease;
+    }
+
+    .screen.active { display: block; }
+
+    @keyframes screenFade {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .screen { animation: none !important; }
+    }
+
+    .panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: var(--space-3);
+    }
+
+    h1 { font-size: 28px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; }
+    @media (min-width: 768px) { h1 { font-size: 38px; } }
+    h2 { font-size: 20px; font-weight: 600; margin-bottom: var(--space-2); }
+    h3 { font-size: 16px; font-weight: 600; margin-bottom: var(--space-1); }
+    .text-sm { font-size: 14px; }
+    .text-muted { color: var(--text-muted); }
+
+    /* ==========================================================================
+       SCREEN 0: COMEDY FRONT PAGE
+       ========================================================================== */
+    .landing-hero {
+      min-height: calc(100vh - 140px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: var(--space-2) 0;
+    }
+
+    .tap-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--accent);
+      background: var(--accent-tint);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      border-radius: var(--radius-sm);
+      margin-bottom: var(--space-2);
+    }
+
+    .landing-char-wrap {
+      width: 230px;
+      height: 230px;
+      cursor: pointer;
+      user-select: none;
+      margin-bottom: var(--space-2);
+      transition: transform 180ms ease;
+    }
+
+    .landing-char-wrap:active { transform: scale(0.96); }
+
+    .landing-speech-bubble {
+      min-height: 28px;
+      font-size: 14px;
+      color: var(--accent);
+      margin-bottom: var(--space-2);
+      font-weight: 500;
+    }
+
+    .landing-headline { margin-bottom: var(--space-2); max-width: 22ch; }
+    .landing-warning { color: var(--text-muted); font-size: 15px; margin-bottom: var(--space-3); }
+
+    .btn-hero {
+      min-width: 260px;
+      padding: 14px 28px;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .btn-hero strong { font-size: 17px; }
+    .btn-hero span { font-size: 13px; opacity: 0.85; font-weight: 500; }
+
+    .char-body-anim { transform-origin: 160px 300px; animation: breathe 4s ease-in-out infinite; }
+    @keyframes breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+
+    .char-eyelid { transform-origin: center; transform: scaleY(0); animation: blink 4.4s infinite; }
+    @keyframes blink { 0%, 93%, 100% { transform: scaleY(0); } 96% { transform: scaleY(1); } }
+
+    .landing-brow-l { animation: browRaise 6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    @keyframes browRaise { 0%, 80%, 100% { transform: translateY(0); } 88% { transform: translateY(-4px) rotate(-4deg); } }
+
+    .head-shake { animation: headShakeAnim 380ms ease; }
+    @keyframes headShakeAnim {
+      0%, 100% { transform: rotate(0deg); }
+      25% { transform: rotate(-6deg); }
+      75% { transform: rotate(6deg); }
+    }
+
+    /* ==========================================================================
+       BUTTONS, INPUTS & ALERTS
+       ========================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      touch-action: manipulation;
+      transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
+    }
+
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #0b1120; font-weight: 600; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); color: #ffffff; }
+    .btn-secondary { background: var(--panel-subtle); color: var(--text); border-color: var(--border-strong); }
+    .btn-secondary:hover:not(:disabled) { background: rgba(51, 65, 85, 0.9); }
+    .btn-danger { background: transparent; color: var(--danger); border-color: var(--border-strong); }
+    .btn-danger:hover:not(:disabled) { background: var(--danger-bg); border-color: var(--danger); }
+    .btn-full { width: 100%; }
+
+    .field { margin-bottom: var(--space-2); }
+    label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+
+    input[type="text"], textarea, select {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 16px;
+      color: var(--text);
+      background: var(--panel-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+    }
+
+    textarea { min-height: 118px; resize: vertical; }
+
+    input:focus, textarea:focus, select:focus, button:focus-visible {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--focus-ring);
+    }
+
+    .field-help { margin-top: 6px; font-size: 13.5px; color: var(--text-muted); }
+    .field-error { margin-top: 6px; font-size: 14px; color: var(--danger); display: none; }
+    .field-error.show { display: block; }
+
+    .settings-row { display: grid; grid-template-columns: 1fr; gap: var(--space-2); }
+    @media (min-width: 540px) { .settings-row { grid-template-columns: 1fr 1fr; } }
+
+    .upload-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      padding: 12px var(--space-2);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--panel-subtle);
+      cursor: pointer;
+    }
+
+    .upload-box input[type="file"] { display: none; }
+
+    .joke-tip-box {
+      border-left: 3px solid var(--accent);
+      background: var(--panel-subtle);
+      padding: 12px var(--space-2);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      margin-bottom: var(--space-3);
+      font-size: 14px;
+    }
+
+    .alert {
+      padding: 12px var(--space-2);
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      margin-bottom: var(--space-2);
+      font-size: 14px;
+      display: none;
+    }
+
+    .alert.show { display: block; }
+    .alert-error { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+    .alert-warn { background: var(--warning-bg); color: var(--warning); border-color: var(--warning); }
+    .alert-info { background: var(--accent-tint); color: var(--accent); border-color: var(--accent); }
+
+    /* ==========================================================================
+       4-ROUND STEPPER (LIVE) & 4-ROUND BREAKDOWN (REPORT)
+       ========================================================================== */
+    .round-stepper {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .round-step {
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-subtle);
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      transition: all 180ms ease;
+    }
+    .round-step strong {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+    .round-step.active {
+      border-color: var(--accent);
+      background: var(--accent-tint);
+      color: var(--text);
+    }
+    .round-step.active strong { color: var(--accent); }
+    .round-step.done {
+      border-color: rgba(20, 184, 166, 0.45);
+      color: var(--text);
+    }
+    .round-step.done strong { color: var(--accent); }
+
+    .rounds-report-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 12px 0 24px;
+    }
+    .round-report-card {
+      background: var(--panel-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .round-report-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .round-pill {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-tint);
+      color: var(--accent);
+      border: 1px solid rgba(20, 184, 166, 0.35);
+      margin-bottom: 6px;
+    }
+    @media (max-width: 600px) {
+      .round-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .rounds-report-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ==========================================================================
+       SCREEN 2: LIVE INTERVIEW (Phone-call feel + Countdown bar + Backup input)
+       ========================================================================== */
+    .interview-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-3);
+      align-items: start;
+    }
+
+    @media (min-width: 920px) {
+      .interview-grid:not(.single-col) { grid-template-columns: 1.3fr 0.85fr; }
+      .interview-grid.single-col { max-width: 780px; margin: 0 auto; }
+    }
+
+    .progress-track { width: 100%; height: 6px; background: var(--panel-subtle); border-radius: 4px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 12%; background: var(--accent); transition: width 260ms ease; }
+
+    .presenter-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: var(--space-2) 0;
+    }
+
+    .character-frame {
+      width: 224px;
+      height: 224px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.55);
+      overflow: hidden;
+      transition: border-color 200ms ease;
+    }
+
+    .character-frame.listening { border-color: var(--accent); }
+    .character-frame.speaking #live-head { animation: speakNod 1.1s ease-in-out infinite; }
+    @keyframes speakNod { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(1.4deg) translateY(1.5px); } }
+    .character-frame.listening #live-head { transform: rotate(-3deg); }
+    .character-frame.thinking #live-head { transform: rotate(3deg); }
+    .character-frame.thinking #live-pupils { transform: translate(4px, -4px); }
+
+    .status-row {
+      margin-top: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .status-dot.listening {
+      background: var(--accent);
+      animation: dotPulse 1.1s ease-in-out infinite;
+    }
+
+    .status-dot.speaking { background: var(--warning); }
+    .status-dot.paused { background: var(--text-muted); }
+
+    @keyframes dotPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--border-strong);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 700ms linear infinite;
+      display: none;
+    }
+
+    .spinner.active { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #voice-wave-canvas { width: 220px; height: 32px; margin-top: 8px; display: block; }
+
+    /* Auto-send shrinking countdown bar (shown during last 1s of silence) */
+    .send-countdown-wrap {
+      width: 100%;
+      height: 4px;
+      background: transparent;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 6px;
+      opacity: 0;
+      transition: opacity 150ms ease;
+    }
+
+    .send-countdown-wrap.active {
+      opacity: 1;
+      background: var(--panel-subtle);
+    }
+
+    .send-countdown-bar {
+      height: 100%;
+      width: 100%;
+      background: var(--accent);
+      transform-origin: left center;
+      transform: scaleX(1);
+    }
+
+    .send-countdown-label {
+      font-size: 12.5px;
+      color: var(--accent);
+      min-height: 18px;
+      text-align: right;
+      margin-bottom: 4px;
+    }
+
+    .captions-bar {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: var(--space-2);
+      margin-bottom: var(--space-2);
+      min-height: 112px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .caption-speaker { font-weight: 600; font-size: 14px; margin-right: 6px; }
+    .interim-text { color: var(--text-muted); font-style: italic; }
+
+    .btn-row { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; justify-content: center; }
+
+    /* Big mic button reflecting real state */
+    .btn-mic-main {
+      min-width: 210px;
+      min-height: 52px;
+      font-size: 15.5px;
+    }
+
+    .btn-mic-main.state-listening {
+      background: var(--accent);
+      color: #0b1120;
+      animation: micPulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.35); }
+      50% { box-shadow: 0 0 0 10px rgba(20, 184, 166, 0); }
+    }
+
+    .btn-mic-main.state-paused {
+      background: var(--panel-subtle);
+      color: var(--text);
+      border-color: var(--border-strong);
+      animation: none;
+    }
+
+    .btn-mic-main.state-speaking {
+      background: var(--warning-bg);
+      color: var(--warning);
+      border-color: rgba(251, 191, 36, 0.45);
+      animation: none;
+    }
+
+    .btn-mic-main.state-thinking {
+      background: var(--panel-subtle);
+      color: var(--text-muted);
+      border-color: var(--border);
+      animation: none;
+    }
+
+    /* Typed answer fallback box */
+    .typed-box {
+      margin-top: var(--space-2);
+      padding: 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--panel-bg);
+      display: none;
+    }
+
+    .typed-box.show { display: block; animation: screenFade 180ms ease; }
+
+    .typed-row {
+      display: flex;
+      gap: var(--space-1);
+      align-items: center;
+    }
+
+    .typed-row input[type="text"] { flex: 1; }
+
+    .coaching-panel { display: none; }
+    .coaching-panel.visible { display: block; animation: screenFade 200ms ease; }
+
+    .score-tag {
+      display: inline-block;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      margin-bottom: var(--space-2);
+    }
+
+    .score-high { background: var(--success-bg); color: var(--success); }
+    .score-mid { background: var(--warning-bg); color: var(--warning); }
+    .score-low { background: var(--danger-bg); color: var(--danger); }
+
+    .coach-section { padding: 12px 0; border-top: 1px solid var(--border); font-size: 15px; }
+    .coach-section strong { display: block; font-size: 13.5px; color: var(--text-muted); margin-bottom: 4px; }
+
+    /* ==========================================================================
+       SCREEN 3: FINAL REPORT
+       ========================================================================== */
+    .report-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-3);
+      padding-bottom: var(--space-3);
+      border-bottom: 1px solid var(--border);
+      margin-bottom: var(--space-3);
+    }
+
+    .score-ring-box { position: relative; width: 120px; height: 120px; display: grid; place-items: center; }
+    .score-ring-svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+    .score-ring-bg { fill: none; stroke: var(--border); stroke-width: 8; }
+    .score-ring-fg {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 8;
+      stroke-linecap: round;
+      stroke-dasharray: 326.72;
+      stroke-dashoffset: 326.72;
+      transition: stroke-dashoffset 950ms ease;
+    }
+
+    .metrics-table { width: 100%; border-collapse: collapse; margin-bottom: var(--space-3); font-size: 15px; }
+    .metrics-table td { padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .metric-bar-wrap { width: 140px; height: 6px; background: var(--panel-subtle); border-radius: 3px; overflow: hidden; }
+    .metric-bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 750ms ease; }
+
+    .two-col { display: grid; grid-template-columns: 1fr; gap: var(--space-3); margin-bottom: var(--space-3); }
+    @media (min-width: 680px) { .two-col { grid-template-columns: 1fr 1fr; } }
+
+    .plain-list { padding-left: 18px; font-size: 15px; }
+    .plain-list li { margin-bottom: 8px; }
+
+    .qa-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: var(--space-2);
+      margin-bottom: var(--space-2);
+      background: var(--panel-subtle);
+    }
+
+    .qa-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); margin-bottom: 8px; }
+
+    @media print {
+      body { background: #ffffff; color: #000000; }
+      #bg-canvas, .topbar, .no-print { display: none !important; }
+      .panel { border: none; background: #ffffff; padding: 0; }
+      .qa-card { break-inside: avoid; background: #ffffff; }
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#" id="nav-home" class="logo">
+        <span class="logo-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+          </svg>
+        </span>
+        <span>Chalo Interview</span>
+      </a>
+
+      <nav class="nav-actions" aria-label="Primary">
+        <button type="button" id="btn-view-saved" class="nav-btn" style="display:none;">Last Report</button>
+        <button type="button" id="btn-mute" class="nav-btn" aria-label="Mute or unmute Priya">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+          <span id="mute-label">Sound on</span>
+        </button>
+        <button type="button" id="btn-reduce-effects" class="nav-btn" aria-label="Reduce animations and background effects">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+          </svg>
+          <span id="effects-label">Reduce effects</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+    <div id="global-alert" class="alert alert-error" role="alert"></div>
+
+    <!-- ========================================================================
+         SCREEN 0: COMEDY FRONT PAGE
+         ======================================================================== -->
+    <section id="screen-landing" class="screen active">
+      <div class="landing-hero">
+        <div id="tap-hear-hint" class="tap-hint">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+          <span>Tap anywhere to hear Priya</span>
+        </div>
+
+        <div id="landing-char-wrap" class="landing-char-wrap" role="button" tabindex="0" aria-label="Tap Priya for a reaction">
+          <svg id="landing-svg" viewBox="0 0 320 320" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <g class="char-body-anim">
+              <path d="M96,120 C88,176 94,230 112,248 L208,248 C226,230 232,176 224,120 Z" fill="#1f1822" />
+              <path d="M52,320 C56,256 90,232 132,226 L188,226 C230,232 264,256 268,320 Z" fill="#1e293b" />
+              <path d="M132,226 L160,282 L188,226 Z" fill="#f8fafc" />
+              <path d="M156,244 L165,244 L173,292 L166,304 L157,293 Z" fill="#14b8a6" />
+              <path d="M142,190 L142,232 C142,242 178,242 178,232 L178,190 Z" fill="#dba079" />
+
+              <g id="landing-head" style="transform-origin:160px 185px;">
+                <ellipse cx="106" cy="146" rx="9" ry="14" fill="#e2a67f" />
+                <ellipse cx="214" cy="146" rx="9" ry="14" fill="#e2a67f" />
+                <path d="M108,125 C108,80 212,80 212,125 C212,176 188,208 160,208 C132,208 108,176 108,125 Z" fill="#f0be9b" />
+                <path class="landing-brow-l" d="M120,118 Q135,108 150,118" fill="none" stroke="#1f1822" stroke-width="5" stroke-linecap="round" />
+                <path d="M170,119 Q185,113 199,118" fill="none" stroke="#1f1822" stroke-width="5" stroke-linecap="round" />
+
+                <ellipse cx="136" cy="137" rx="12" ry="9.5" fill="#ffffff" />
+                <ellipse cx="184" cy="137" rx="12" ry="9.5" fill="#ffffff" />
+                <g id="landing-pupils">
+                  <circle cx="136" cy="137" r="5.5" fill="#1f2937" />
+                  <circle cx="138" cy="135" r="2" fill="#ffffff" />
+                  <circle cx="184" cy="137" r="5.5" fill="#1f2937" />
+                  <circle cx="186" cy="135" r="2" fill="#ffffff" />
+                </g>
+                <ellipse class="char-eyelid" cx="136" cy="137" rx="13" ry="10.5" fill="#e6ab84" />
+                <ellipse class="char-eyelid" cx="184" cy="137" rx="13" ry="10.5" fill="#e6ab84" />
+
+                <path d="M160,138 Q165,154 156,159" fill="none" stroke="#c3845e" stroke-width="2.5" stroke-linecap="round" />
+                <path d="M144,177 Q164,183 179,170" fill="none" stroke="#994b50" stroke-width="3.6" stroke-linecap="round" />
+                <path d="M104,126 C104,76 216,76 216,126 C208,103 188,94 166,96 C140,98 118,108 104,126 Z" fill="#1f1822" />
+              </g>
+
+              <g transform="translate(216, 248)">
+                <rect x="0" y="6" width="32" height="36" rx="5" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" />
+                <path d="M32,14 C42,14 42,32 32,32" fill="none" stroke="#f8fafc" stroke-width="3.5" />
+                <path d="M10,0 Q13,-6 10,-12" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" />
+                <path d="M20,0 Q23,-6 20,-12" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" />
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <div id="landing-speech-bubble" class="landing-speech-bubble"></div>
+
+        <h1 id="landing-headline" class="landing-headline">
+          Your resume says hard-working. Let's check if your answers agree.
+        </h1>
+
+        <p class="landing-warning">
+          Warning: Priya has no mercy, but lots of tips.
+        </p>
+
+        <button type="button" id="btn-chalo" class="btn btn-primary btn-hero">
+          <strong>Chalo, Shuru Karte Hain</strong>
+          <span>Let's begin</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================================
+         SCREEN 1: SETUP
+         ======================================================================== -->
+    <section id="screen-setup" class="screen">
+      <div class="panel" style="max-width:780px; margin:0 auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:16px;">
+          <h1>Set up your mock interview</h1>
+          <button type="button" id="btn-back-landing" class="nav-btn">Back</button>
+        </div>
+
+        <div class="joke-tip-box">
+          <strong>Joke of the day:</strong> <span id="joke-of-day"></span>
+        </div>
+
+        <div class="field">
+          <label for="input-role">Job role / position</label>
+          <input type="text" id="input-role" placeholder="e.g., Junior Data Analyst" />
+          <div class="field-help">Yes, "CEO of My Own Life" will get you roasted.</div>
+        </div>
+
+        <div class="field">
+          <label for="input-jd">Full job description</label>
+          <textarea id="input-jd" placeholder="Paste the responsibilities and required skills here..."></textarea>
+          <div class="field-help">Paste the whole thing—even the "5 years experience for entry-level" part.</div>
+        </div>
+
+        <div class="field">
+          <label for="input-resume">Upload resume (PDF, DOCX, or TXT)</label>
+          <label class="upload-box" for="input-resume">
+            <span style="display:inline-flex; align-items:center; gap:8px; font-size:14px;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <span id="resume-status">Choose a file from your device</span>
+            </span>
+            <span class="text-sm text-muted">Browse</span>
+            <input type="file" id="input-resume" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" />
+          </label>
+          <div id="resume-error" class="field-error"></div>
+          <div class="field-help">No, a photo of your biryani is not a resume.</div>
+        </div>
+
+        <div class="settings-row">
+          <div class="field">
+            <label for="select-comedy">Comedy level</label>
+            <select id="select-comedy">
+              <option value="Mild">Mild (gentle jokes)</option>
+              <option value="Medium" selected>Medium (default)</option>
+              <option value="Roast">Roast mode (more teasing, still friendly)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="select-difficulty">Interview difficulty</label>
+            <select id="select-difficulty">
+              <option value="Friendly">Friendly</option>
+              <option value="Standard" selected>Standard</option>
+              <option value="Tough">Tough</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="select-length">Interview length</label>
+            <select id="select-length">
+              <option value="5">5 questions</option>
+              <option value="8" selected>8 questions</option>
+              <option value="12">12 questions</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="select-language">Language</label>
+            <select id="select-language">
+              <option value="English" selected>English (en-IN)</option>
+              <option value="Hindi">Hindi (hi-IN)</option>
+              <option value="Hinglish">Hinglish (hi-IN)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-row" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+          <div class="field">
+            <label for="select-round-mode">Interview rounds</label>
+            <select id="select-round-mode">
+              <option value="all" selected>Full 4-round loop (recommended)</option>
+              <option value="1">Round 1 only — Screening &amp; Intro</option>
+              <option value="2">Round 2 only — Role &amp; Technical Skills</option>
+              <option value="3">Round 3 only — Behavioral &amp; STAR</option>
+              <option value="4">Round 4 only — Final HR &amp; Culture Close</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="select-coaching">Coaching style</label>
+            <select id="select-coaching">
+              <option value="after_every" selected>After every answer</option>
+              <option value="only_end">Only at the end</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel" style="padding:14px; margin-bottom:16px; background:var(--panel-subtle); border:1px solid var(--border);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <label for="input-api-key" style="margin:0; font-size:13px; font-weight:600;">Gemini API key &amp; model check</label>
+            <button type="button" id="btn-test-key" class="nav-btn" style="font-size:12px; padding:6px 10px;">Test key</button>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input type="password" id="input-api-key" placeholder="Optional: paste a new AIza... key to override" style="flex:1 1 220px; font-size:13px;" autocomplete="off" />
+            <select id="select-model" style="flex:0 1 200px; font-size:13px;">
+              <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (recommended)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash (legacy)</option>
+            </select>
+          </div>
+          <div id="api-test-status" class="field-help" style="margin-top:8px;">Uses the key at the top of the file unless you paste an override above.</div>
+        </div>
+
+        <button type="button" id="btn-start" class="btn btn-primary btn-full" disabled>
+          Start Interview (Hands-Free Call)
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================================
+         SCREEN 2: LIVE INTERVIEW (Phone-call state machine)
+         ======================================================================== -->
+    <section id="screen-interview" class="screen">
+      <div id="interview-layout" class="interview-grid single-col">
+        <div>
+          <div class="panel" style="margin-bottom:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div>
+                <div style="font-weight:600;" id="live-role-title">Junior Data Analyst</div>
+                <div class="text-sm text-muted" id="live-mode-badge">Hands-Free Call &middot; Medium comedy</div>
+              </div>
+              <div id="progress-pill" class="text-sm" style="font-weight:600;">Question 1 of 8</div>
+            </div>
+            <div id="round-stepper" class="round-stepper" aria-label="Interview rounds">
+              <div class="round-step" data-round="1"><strong>Round 1</strong>Screening</div>
+              <div class="round-step" data-round="2"><strong>Round 2</strong>Technical</div>
+              <div class="round-step" data-round="3"><strong>Round 3</strong>Behavioral</div>
+              <div class="round-step" data-round="4"><strong>Round 4</strong>Final HR</div>
+            </div>
+            <div id="round-focus-text" class="text-sm text-muted" style="margin-bottom:8px;">Round 1 of 4 &middot; Warm-up, resume alignment &amp; clarity</div>
+            <div class="progress-track">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="presenter-stage">
+            <div id="character-frame" class="character-frame idle">
+              <svg viewBox="0 0 320 320" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Priya the AI interviewer">
+                <g class="char-body-anim">
+                  <path d="M98,122 C92,175 96,228 114,246 L206,246 C224,228 228,175 222,122 Z" fill="#1f1822" />
+                  <path d="M48,320 C52,258 88,234 132,228 L188,228 C232,234 268,258 272,320 Z" fill="#1e293b" />
+                  <path d="M132,228 L160,282 L188,228 Z" fill="#f8fafc" />
+                  <path d="M156,244 L165,244 L170,294 L162,306 L154,294 Z" fill="#14b8a6" />
+                  <path d="M142,192 L142,232 C142,242 178,242 178,232 L178,192 Z" fill="#dba079" />
+
+                  <g id="live-head" style="transform-origin:160px 185px;">
+                    <ellipse cx="106" cy="146" rx="9" ry="14" fill="#e2a67f" />
+                    <ellipse cx="214" cy="146" rx="9" ry="14" fill="#e2a67f" />
+                    <path d="M108,125 C108,82 212,82 212,125 C212,175 188,208 160,208 C132,208 108,175 108,125 Z" fill="#f0be9b" />
+                    <path d="M122,119 Q136,112 149,119" fill="none" stroke="#1f1822" stroke-width="4" stroke-linecap="round" />
+                    <path d="M171,119 Q184,112 198,119" fill="none" stroke="#1f1822" stroke-width="4" stroke-linecap="round" />
+
+                    <ellipse cx="136" cy="137" rx="11" ry="8.5" fill="#ffffff" />
+                    <ellipse cx="184" cy="137" rx="11" ry="8.5" fill="#ffffff" />
+                    <g id="live-pupils" style="transition:transform 220ms ease;">
+                      <circle cx="136" cy="137" r="5" fill="#1f2937" />
+                      <circle cx="138" cy="135" r="1.8" fill="#ffffff" />
+                      <circle cx="184" cy="137" r="5" fill="#1f2937" />
+                      <circle cx="186" cy="135" r="1.8" fill="#ffffff" />
+                    </g>
+                    <ellipse class="char-eyelid" cx="136" cy="137" rx="12" ry="9.5" fill="#e6ab84" />
+                    <ellipse class="char-eyelid" cx="184" cy="137" rx="12" ry="9.5" fill="#e6ab84" />
+
+                    <path d="M160,138 Q163,154 156,158" fill="none" stroke="#c3845e" stroke-width="2.2" stroke-linecap="round" />
+                    <g>
+                      <path id="mouth-outer" d="M146,176 Q160,181 174,176" fill="none" stroke="#994b50" stroke-width="3.2" stroke-linecap="round" />
+                      <path id="mouth-cavity" d="" fill="#5e2126" />
+                      <path id="mouth-teeth" d="" fill="#ffffff" />
+                    </g>
+                    <path d="M104,126 C104,76 216,76 216,126 C210,104 190,94 166,96 C142,98 118,108 104,126 Z" fill="#1f1822" />
+                  </g>
+                </g>
+              </svg>
+            </div>
+
+            <div class="status-row">
+              <span id="status-dot" class="status-dot"></span>
+              <span id="thinking-spinner" class="spinner" aria-hidden="true"></span>
+              <span id="avatar-state-label">Starting call...</span>
+            </div>
+
+            <canvas id="voice-wave-canvas" width="220" height="32" aria-hidden="true"></canvas>
+          </div>
+
+          <!-- Silence countdown bar (visible in final 1 second) -->
+          <div id="send-countdown-label" class="send-countdown-label"></div>
+          <div id="send-countdown-wrap" class="send-countdown-wrap" aria-hidden="true">
+            <div id="send-countdown-bar" class="send-countdown-bar"></div>
+          </div>
+
+          <!-- Live Captions -->
+          <div class="captions-bar" aria-live="polite">
+            <div>
+              <span class="caption-speaker" style="color:var(--accent);">Priya:</span>
+              <span id="caption-ai-text">Connecting...</span>
+            </div>
+            <div>
+              <span class="caption-speaker" style="color:var(--success);">You:</span>
+              <span id="caption-user-final"></span>
+              <span id="caption-user-interim" class="interim-text"></span>
+              <span id="caption-user-placeholder" class="text-muted">Waiting for Priya to finish...</span>
+            </div>
+          </div>
+
+          <!-- Primary Mic State Button + Instant Manual Controls -->
+          <div class="btn-row" style="margin-bottom:10px;">
+            <button type="button" id="btn-mic" class="btn btn-primary btn-mic-main state-thinking" aria-label="Microphone control">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="22"/>
+              </svg>
+              <span id="mic-btn-label">Priya speaking</span>
+            </button>
+
+            <button type="button" id="btn-send-answer" class="btn btn-primary" style="display:none;">
+              Send answer
+            </button>
+
+            <button type="button" id="btn-clear-retry" class="btn btn-secondary" style="display:none;">
+              Clear and retry
+            </button>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" id="btn-toggle-type" class="btn btn-secondary">Type answer</button>
+            <button type="button" id="btn-skip" class="btn btn-secondary">Skip question</button>
+            <button type="button" id="btn-end" class="btn btn-danger">End interview</button>
+          </div>
+
+          <!-- Backup Typed Answer Box -->
+          <div id="typed-box" class="typed-box">
+            <label for="input-typed-answer" class="text-sm text-muted">Type your answer instead (works if mic is blocked or noisy)</label>
+            <div class="typed-row">
+              <input type="text" id="input-typed-answer" placeholder="Type your answer and press Send..." />
+              <button type="button" id="btn-typed-send" class="btn btn-primary">Send</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Coaching Panel -->
+        <aside id="coaching-panel" class="panel coaching-panel">
+          <h2>Priya's Notes</h2>
+          <p id="coach-joke" class="text-sm" style="color:var(--accent); margin-bottom:10px;"></p>
+          <span id="coach-score-badge" class="score-tag score-mid">Score: 0/10</span>
+
+          <div class="coach-section">
+            <strong>What worked</strong>
+            <span id="coach-good">—</span>
+          </div>
+          <div class="coach-section">
+            <strong>What was weak</strong>
+            <span id="coach-weak">—</span>
+          </div>
+          <div class="coach-section">
+            <strong>Tip</strong>
+            <span id="coach-tip">—</span>
+          </div>
+          <div class="coach-section" style="border-bottom:none; padding-bottom:0;">
+            <strong>Better answer (using your resume)</strong>
+            <span id="coach-improved">—</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ========================================================================
+         SCREEN 3: FINAL REPORT
+         ======================================================================== -->
+    <section id="screen-report" class="screen">
+      <div class="panel">
+        <div class="report-header">
+          <div style="flex:1; min-width:220px;">
+            <h1 style="font-size:28px;">Final Score Report</h1>
+            <p id="report-meta" class="text-sm text-muted" style="margin-top:4px;"></p>
+            <p id="report-verdict" style="margin-top:10px; font-weight:600; color:var(--accent);"></p>
+          </div>
+
+          <div class="score-ring-box">
+            <svg class="score-ring-svg" width="120" height="120" viewBox="0 0 120 120">
+              <circle class="score-ring-bg" cx="60" cy="60" r="52" />
+              <circle id="score-ring-fg" class="score-ring-fg" cx="60" cy="60" r="52" />
+            </svg>
+            <div style="text-align:center;">
+              <strong id="report-overall-score" style="font-size:28px; display:block; line-height:1.1;">0</strong>
+              <span class="text-sm text-muted">/ 100</span>
+            </div>
+          </div>
+        </div>
+
+        <h2>4-Round performance breakdown</h2>
+        <div id="report-rounds-grid" class="rounds-report-grid"></div>
+
+        <h2>Skill breakdown</h2>
+        <table class="metrics-table" id="report-metrics"></table>
+
+        <div class="two-col">
+          <div>
+            <h3>Top 3 strengths</h3>
+            <ul id="report-strengths" class="plain-list"></ul>
+          </div>
+          <div>
+            <h3>Top 3 things to improve</h3>
+            <ul id="report-improvements" class="plain-list"></ul>
+          </div>
+        </div>
+
+        <h2>Question-by-question review</h2>
+        <div id="report-qa-list"></div>
+
+        <div class="btn-row no-print" style="justify-content:flex-start; margin-top:24px;">
+          <button type="button" id="btn-practice-again" class="btn btn-primary">Practice again</button>
+          <button type="button" id="btn-print-report" class="btn btn-secondary">Print / Save PDF</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /* ==========================================================================
+       CONFIGURATION — API KEY & MODEL
+       ========================================================================== */
+    const GEMINI_API_KEY = "AIzaSyDuFiXIDvZ9jOowcIlvc8ny9Feg2Vbc2TM";
+    const GEMINI_MODEL = "gemini-3.5-flash-lite";
+    const API_KEY_STORAGE_KEY = "chalo_gemini_api_key_override_v1";
+    const MODEL_STORAGE_KEY = "chalo_gemini_model_override_v1";
+    const STORAGE_KEY = "comedy_interview_coach_report_v2";
+
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    /* ==========================================================================
+       COMEDY CONTENT BANKS
+       ========================================================================== */
+    const LANDING_HEADLINES = [
+      "Your resume says hard-working. Let's check if your answers agree.",
+      "HR will ask 'Tell me about yourself'. Let's make sure you don't start with your childhood.",
+      "Better to fail here with me than in front of the real HR.",
+      "Weakness? 'I work too hard' is not an answer. Come, let's fix it.",
+      "You wrote 'detail-oriented' on your resume. Let's test if you noticed the typo.",
+      "Let's turn 'I am a fast learner' into an actual story with numbers.",
+      "Real HR smiles politely while judging you. I'll at least tell you why.",
+      "Where do you see yourself in 5 years? Not sweating in an interview, hopefully.",
+      "Your resume says 'team player'. Let's make sure you didn't just make the chai.",
+      "Tell me why you want this job—besides paying rent and buying momos.",
+      "Let's practice your 'Tell me about a conflict' story before you blame your ex-boss.",
+      "Confidence is 50% preparation and 50% not saying 'basically' every four words.",
+      "Let's rehearse your salary answer before you say 'Anything is fine, sir'.",
+      "If your best skill is 'MS Office', we need to talk. Come inside.",
+      "Good news: no dress code here. Bad news: Priya still asks tough questions.",
+      "Let's make sure your STAR answer has a Result, not just a long Story."
+    ];
+
+    const TAP_REACTIONS = [
+      "Ouch! Tap me again and I'll ask about your salary expectations.",
+      "Hey, personal space! HR compliance applies here too.",
+      "Careful, you almost spilled my chai!",
+      "Stop poking me and hit 'Chalo, Shuru Karte Hain' already.",
+      "Boop! That's minus two points for professionalism. Just kidding."
+    ];
+
+    const JOKES_OF_THE_DAY = [
+      "Never say 'I am a perfectionist' as your weakness. Every HR manager hears a tiny alarm bell.",
+      "If HR asks 'Why is there a 6-month gap?', don't say 'I was finding myself'. Share what you learned.",
+      "'I'm a team player' means nothing until you name what YOU actually built in that team.",
+      "When asked 'Do you have any questions for us?', never say 'When is lunch?'."
+    ];
+
+    const NUDGE_LINES = [
+      "Hello? Did the question scare you? Take your time.",
+      "Still with me? No rush—if the mic is acting up, you can type your answer below."
+    ];
+
+    const FINISH_PHRASES = [
+      "that's all",
+      "thats all",
+      "i'm done",
+      "im done",
+      "i am done",
+      "i'm finished",
+      "im finished",
+      "i am finished",
+      "that's it",
+      "thats it",
+      "बस इतना ही",
+      "इतना ही"
+    ];
+
+    /* ==========================================================================
+       TEXT SANITIZER (Strip markdown stars, hashes, backticks, emojis)
+       ========================================================================== */
+    function stripMarkdownAndEmoji(text) {
+      if (!text) return "";
+      return String(text)
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/\*([^*]+)\*/g, "$1")
+        .replace(/__([^_]+)__/g, "$1")
+        .replace(/_([^_]+)_/g, "$1")
+        .replace(/[`#*~>]/g, "")
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+    }
+
+    /* ==========================================================================
+       SINGLE CONVERSATION STATE MACHINE
+       phase: "idle" | "priyaSpeaking" | "listening" | "paused" | "thinking"
+       ========================================================================== */
+    const state = {
+      phase: "idle",
+      sessionActive: false,
+      micUnavailable: false,
+      hasInteracted: false,
+
+      role: "",
+      jd: "",
+      resumeText: "",
+      comedyLevel: "Medium",
+      difficulty: "Standard",
+      totalQuestions: 8,
+      roundMode: "all",
+      roundPlan: [1, 1, 2, 2, 3, 3, 4, 4],
+      currentRound: 1,
+      language: "English",
+      coachingStyle: "after_every",
+      isMuted: false,
+      reducedEffects: false,
+      currentHeadline: "",
+
+      currentQuestionIndex: 0,
+      currentQuestionText: "",
+      conversationHistory: [],
+      qaRecords: [],
+      latestEvaluation: null,
+
+      // Turn transcript & recognition guards
+      committedTranscript: "",   // Preserved across Android Chrome auto-restarts
+      sessionFinalTranscript: "", // Final results in current recognition run
+      interimTranscript: "",
+      userSpokeInTurn: false,
+      micOpenedAt: 0,
+      nudgeCount: 0,
+
+      // Recognition objects & timers
+      recognition: null,
+      isRecActive: false,
+      isRecStarting: false,
+      restartTimer: null,
+      silenceTimer: null,
+      countdownTimer: null,
+      countdownRaf: null,
+      nudgeTimer: null,
+      turnSubmitting: false,
+
+      // Speech & lip-sync
+      speechQueue: [],
+      isSpeakingQueue: false,
+      lipSyncTimer: null,
+      afterSpeechAction: null,
+
+      // Mic visualizer
+      micAudioCtx: null,
+      micAnalyser: null,
+      micStream: null,
+      volumeRaf: null
+    };
+
+    const el = {
+      alert: document.getElementById("global-alert"),
+      bgCanvas: document.getElementById("bg-canvas"),
+      navHome: document.getElementById("nav-home"),
+      btnViewSaved: document.getElementById("btn-view-saved"),
+      btnMute: document.getElementById("btn-mute"),
+      muteLabel: document.getElementById("mute-label"),
+      btnReduceEffects: document.getElementById("btn-reduce-effects"),
+      effectsLabel: document.getElementById("effects-label"),
+
+      // Landing
+      screenLanding: document.getElementById("screen-landing"),
+      tapHearHint: document.getElementById("tap-hear-hint"),
+      landingCharWrap: document.getElementById("landing-char-wrap"),
+      landingHead: document.getElementById("landing-head"),
+      landingPupils: document.getElementById("landing-pupils"),
+      landingSpeechBubble: document.getElementById("landing-speech-bubble"),
+      landingHeadline: document.getElementById("landing-headline"),
+      btnChalo: document.getElementById("btn-chalo"),
+
+      // Setup
+      screenSetup: document.getElementById("screen-setup"),
+      btnBackLanding: document.getElementById("btn-back-landing"),
+      jokeOfDay: document.getElementById("joke-of-day"),
+      inputRole: document.getElementById("input-role"),
+      inputJd: document.getElementById("input-jd"),
+      inputResume: document.getElementById("input-resume"),
+      resumeStatus: document.getElementById("resume-status"),
+      resumeError: document.getElementById("resume-error"),
+      selectComedy: document.getElementById("select-comedy"),
+      selectDifficulty: document.getElementById("select-difficulty"),
+      selectLength: document.getElementById("select-length"),
+      selectLanguage: document.getElementById("select-language"),
+      selectRoundMode: document.getElementById("select-round-mode"),
+      selectCoaching: document.getElementById("select-coaching"),
+      inputApiKey: document.getElementById("input-api-key"),
+      selectModel: document.getElementById("select-model"),
+      btnTestKey: document.getElementById("btn-test-key"),
+      apiTestStatus: document.getElementById("api-test-status"),
+      btnStart: document.getElementById("btn-start"),
+
+      // Interview
+      screenInterview: document.getElementById("screen-interview"),
+      interviewLayout: document.getElementById("interview-layout"),
+      liveRoleTitle: document.getElementById("live-role-title"),
+      liveModeBadge: document.getElementById("live-mode-badge"),
+      progressPill: document.getElementById("progress-pill"),
+      roundStepper: document.getElementById("round-stepper"),
+      roundFocusText: document.getElementById("round-focus-text"),
+      progressFill: document.getElementById("progress-fill"),
+      characterFrame: document.getElementById("character-frame"),
+      statusDot: document.getElementById("status-dot"),
+      thinkingSpinner: document.getElementById("thinking-spinner"),
+      avatarStateLabel: document.getElementById("avatar-state-label"),
+      voiceWaveCanvas: document.getElementById("voice-wave-canvas"),
+      sendCountdownLabel: document.getElementById("send-countdown-label"),
+      sendCountdownWrap: document.getElementById("send-countdown-wrap"),
+      sendCountdownBar: document.getElementById("send-countdown-bar"),
+      captionAiText: document.getElementById("caption-ai-text"),
+      captionUserFinal: document.getElementById("caption-user-final"),
+      captionUserInterim: document.getElementById("caption-user-interim"),
+      captionUserPlaceholder: document.getElementById("caption-user-placeholder"),
+      btnMic: document.getElementById("btn-mic"),
+      micBtnLabel: document.getElementById("mic-btn-label"),
+      btnSendAnswer: document.getElementById("btn-send-answer"),
+      btnClearRetry: document.getElementById("btn-clear-retry"),
+      btnToggleType: document.getElementById("btn-toggle-type"),
+      btnSkip: document.getElementById("btn-skip"),
+      btnEnd: document.getElementById("btn-end"),
+      typedBox: document.getElementById("typed-box"),
+      inputTypedAnswer: document.getElementById("input-typed-answer"),
+      btnTypedSend: document.getElementById("btn-typed-send"),
+
+      // Coaching
+      coachingPanel: document.getElementById("coaching-panel"),
+      coachJoke: document.getElementById("coach-joke"),
+      coachScoreBadge: document.getElementById("coach-score-badge"),
+      coachGood: document.getElementById("coach-good"),
+      coachWeak: document.getElementById("coach-weak"),
+      coachTip: document.getElementById("coach-tip"),
+      coachImproved: document.getElementById("coach-improved"),
+
+      // Report
+      screenReport: document.getElementById("screen-report"),
+      reportMeta: document.getElementById("report-meta"),
+      reportVerdict: document.getElementById("report-verdict"),
+      reportOverallScore: document.getElementById("report-overall-score"),
+      scoreRingFg: document.getElementById("score-ring-fg"),
+      reportRoundsGrid: document.getElementById("report-rounds-grid"),
+      reportMetrics: document.getElementById("report-metrics"),
+      reportStrengths: document.getElementById("report-strengths"),
+      reportImprovements: document.getElementById("report-improvements"),
+      reportQaList: document.getElementById("report-qa-list"),
+      btnPracticeAgain: document.getElementById("btn-practice-again"),
+      btnPrintReport: document.getElementById("btn-print-report")
+    };
+
+    /* State Transition Logger & UI Synchronizer */
+    function setPhase(nextPhase, customLabel = null) {
+      const prev = state.phase;
+      state.phase = nextPhase;
+      console.log(`[CallState] ${prev} -> ${nextPhase}${customLabel ? " (" + customLabel + ")" : ""}`);
+
+      el.characterFrame.className = "character-frame " + (
+        nextPhase === "priyaSpeaking" ? "speaking" :
+        nextPhase === "listening" ? "listening" :
+        nextPhase === "thinking" ? "thinking" : "idle"
+      );
+
+      el.thinkingSpinner.classList.toggle("active", nextPhase === "thinking");
+      el.statusDot.style.display = nextPhase === "thinking" ? "none" : "inline-block";
+      el.statusDot.className = "status-dot " + (
+        nextPhase === "listening" ? "listening" :
+        nextPhase === "priyaSpeaking" ? "speaking" : "paused"
+      );
+
+      const defaultLabels = {
+        idle: "Ready",
+        priyaSpeaking: "Priya is speaking",
+        listening: "Your turn, I'm listening",
+        paused: "Mic paused",
+        thinking: "Priya is thinking"
+      };
+      el.avatarStateLabel.textContent = customLabel || defaultLabels[nextPhase];
+
+      // Update large mic button to mirror real state
+      el.btnMic.className = "btn btn-mic-main " + (
+        nextPhase === "listening" ? "state-listening" :
+        nextPhase === "paused" ? "state-paused" :
+        nextPhase === "priyaSpeaking" ? "state-speaking" : "state-thinking"
+      );
+
+      el.micBtnLabel.textContent =
+        nextPhase === "listening" ? "Listening (tap to pause)" :
+        nextPhase === "paused" ? "Paused (tap to resume)" :
+        nextPhase === "priyaSpeaking" ? "Priya speaking (tap to interrupt)" :
+        nextPhase === "thinking" ? "Priya is thinking..." : "Tap to speak";
+
+      el.btnMic.disabled = (nextPhase === "thinking");
+      if (nextPhase !== "priyaSpeaking") setMouthShape("closed");
+    }
+
+    /* ==========================================================================
+       WEB AUDIO SOUNDS (Unlock on first tap + soft turn chime + boing)
+       ========================================================================== */
+    let uiAudioCtx = null;
+
+    function unlockAudio() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!uiAudioCtx) uiAudioCtx = new Ctx();
+        if (uiAudioCtx.state === "suspended") uiAudioCtx.resume();
+      } catch (e) {}
+    }
+
+    function playTurnChime() {
+      if (state.isMuted) return;
+      try {
+        unlockAudio();
+        const now = uiAudioCtx.currentTime;
+        const osc = uiAudioCtx.createOscillator();
+        const gain = uiAudioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.09);
+        gain.gain.setValueAtTime(0.055, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(uiAudioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      } catch (e) {}
+    }
+
+    function playComedyBoing() {
+      if (state.isMuted) return;
+      try {
+        unlockAudio();
+        const now = uiAudioCtx.currentTime;
+        const osc = uiAudioCtx.createOscillator();
+        const gain = uiAudioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(580, now + 0.14);
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(uiAudioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      } catch (e) {}
+    }
+
+    /* ==========================================================================
+       BACKGROUND CANVAS (Floating Icons + Confetti)
+       ========================================================================== */
+    const bgState = { raf: null, lastFrame: 0, items: [], confetti: [] };
+
+    function initFloatingItems() {
+      const types = ["resume", "coffee", "clock", "qmark"];
+      const count = window.innerWidth < 768 ? 10 : 16;
+      bgState.items = Array.from({ length: count }, (_, i) => ({
+        type: types[i % types.length],
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        vy: -0.18 - Math.random() * 0.2,
+        vx: (Math.random() - 0.5) * 0.15,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.005
+      }));
+    }
+
+    function drawOutlineProp(ctx, item) {
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.rotate(item.rot);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 1.5;
+      if (item.type === "resume") {
+        ctx.strokeRect(-9, -12, 18, 24);
+        ctx.beginPath();
+        ctx.moveTo(-5, -5); ctx.lineTo(5, -5);
+        ctx.moveTo(-5, 0); ctx.lineTo(5, 0);
+        ctx.moveTo(-5, 5); ctx.lineTo(2, 5);
+        ctx.stroke();
+      } else if (item.type === "coffee") {
+        ctx.strokeRect(-8, -7, 16, 16);
+        ctx.beginPath(); ctx.arc(8, 1, 4, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+      } else if (item.type === "clock") {
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.moveTo(0, 0); ctx.lineTo(0, -6);
+        ctx.moveTo(0, 0); ctx.lineTo(5, 2);
+        ctx.stroke();
+      } else {
+        ctx.font = "600 20px Inter, sans-serif";
+        ctx.fillStyle = "rgba(20, 184, 166, 0.18)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("?", 0, 0);
+      }
+      ctx.restore();
+    }
+
+    function renderBgLoop(ts) {
+      if (state.reducedEffects || document.hidden) { bgState.raf = null; return; }
+      bgState.raf = requestAnimationFrame(renderBgLoop);
+      if (ts - bgState.lastFrame < 33) return;
+      bgState.lastFrame = ts;
+
+      const ctx = el.bgCanvas.getContext("2d");
+      const w = el.bgCanvas.width;
+      const h = el.bgCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      bgState.items.forEach((item) => {
+        item.x += item.vx; item.y += item.vy; item.rot += item.vrot;
+        if (item.y < -30) item.y = h + 30;
+        if (item.x < -30) item.x = w + 30;
+        if (item.x > w + 30) item.x = -30;
+        drawOutlineProp(ctx, item);
+      });
+
+      if (bgState.confetti.length > 0) {
+        bgState.confetti = bgState.confetti.filter((c) => c.y < h + 20);
+        bgState.confetti.forEach((c) => {
+          c.x += c.vx; c.y += c.vy; c.vy += 0.12; c.rot += 0.08;
+          ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+          ctx.fillStyle = c.color; ctx.fillRect(-4, -3, 8, 6);
+          ctx.restore();
+        });
+      }
+    }
+
+    function startBgLoop() {
+      if (!state.reducedEffects && !bgState.raf && !document.hidden) {
+        bgState.raf = requestAnimationFrame(renderBgLoop);
+      }
+    }
+
+    /* ==========================================================================
+       FRONT PAGE INTERACTIONS
+       ========================================================================== */
+    function trackLandingEyes(clientX, clientY) {
+      if (state.reducedEffects) return;
+      const rect = el.landingCharWrap.getBoundingClientRect();
+      const dx = Math.max(-5, Math.min(5, (clientX - (rect.left + rect.width / 2)) / 35));
+      const dy = Math.max(-4, Math.min(4, (clientY - (rect.top + rect.height / 2)) / 35));
+      el.landingPupils.setAttribute("transform", `translate(${dx.toFixed(1)}, ${dy.toFixed(1)})`);
+    }
+
+    window.addEventListener("mousemove", (e) => trackLandingEyes(e.clientX, e.clientY), { passive: true });
+    window.addEventListener("touchmove", (e) => {
+      if (e.touches[0]) trackLandingEyes(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    function speakOneOff(text) {
+      if (state.isMuted || !("speechSynthesis" in window)) return;
+      const clean = stripMarkdownAndEmoji(text);
+      if (!clean) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = "en-IN";
+      u.pitch = 1.06;
+      u.rate = 1.02;
+      window.speechSynthesis.speak(u);
+    }
+
+    function handleFirstInteraction() {
+      if (state.hasInteracted) return;
+      state.hasInteracted = true;
+      unlockAudio();
+      sessionStorage.setItem("priya_interacted", "1");
+      el.tapHearHint.style.display = "none";
+      if (el.screenLanding.classList.contains("active")) {
+        speakOneOff(state.currentHeadline);
+      }
+    }
+
+    document.addEventListener("pointerdown", handleFirstInteraction, { once: true });
+
+    el.landingCharWrap.addEventListener("click", (e) => {
+      e.stopPropagation();
+      handleFirstInteraction();
+      playComedyBoing();
+      el.landingHead.classList.remove("head-shake");
+      void el.landingHead.offsetWidth;
+      el.landingHead.classList.add("head-shake");
+      const line = TAP_REACTIONS[Math.floor(Math.random() * TAP_REACTIONS.length)];
+      el.landingSpeechBubble.textContent = line;
+      speakOneOff(line);
+    });
+
+    el.btnChalo.addEventListener("click", () => {
+      unlockAudio();
+      playComedyBoing();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      el.landingHead.classList.add("head-shake");
+      setTimeout(() => switchScreen(el.screenSetup), 200);
+    });
+
+    /* ==========================================================================
+       GENERAL UI HELPERS
+       ========================================================================== */
+    function showAlert(message, type = "error") {
+      el.alert.className = `alert alert-${type} show`;
+      el.alert.textContent = message;
+    }
+
+    function clearAlert() {
+      el.alert.className = "alert";
+      el.alert.textContent = "";
+    }
+
+    function switchScreen(screenEl) {
+      [el.screenLanding, el.screenSetup, el.screenInterview, el.screenReport].forEach((s) =>
+        s.classList.remove("active")
+      );
+      screenEl.classList.add("active");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function truncateText(text, maxChars = 5500) {
+      if (!text) return "";
+      const cleaned = text.replace(/\s+/g, " ").trim();
+      return cleaned.length > maxChars ? cleaned.slice(0, maxChars) + " [truncated]" : cleaned;
+    }
+
+    function checkStartReady() {
+      const ready =
+        el.inputRole.value.trim().length > 0 &&
+        el.inputJd.value.trim().length > 0 &&
+        state.resumeText.trim().length > 0;
+      el.btnStart.disabled = !ready;
+    }
+
+    function setMouthShape(shape) {
+      const outer = document.getElementById("mouth-outer");
+      const cavity = document.getElementById("mouth-cavity");
+      const teeth = document.getElementById("mouth-teeth");
+      if (shape === "closed") {
+        outer.setAttribute("d", "M146,176 Q160,181 174,176"); cavity.setAttribute("d", ""); teeth.setAttribute("d", "");
+      } else if (shape === "small") {
+        outer.setAttribute("d", "M148,175 Q160,183 172,175"); cavity.setAttribute("d", "M149,175 Q160,184 171,175 Q160,173 149,175 Z"); teeth.setAttribute("d", "M152,175 L168,175 L166,177 L154,177 Z");
+      } else if (shape === "wide") {
+        outer.setAttribute("d", "M144,173 Q160,191 176,173"); cavity.setAttribute("d", "M145,174 Q160,190 175,174 Q160,171 145,174 Z"); teeth.setAttribute("d", "M148,174 L172,174 L170,178 L150,178 Z");
+      } else if (shape === "round") {
+        outer.setAttribute("d", "M152,175 A8,8 0 1,0 168,175 A8,8 0 1,0 152,175"); cavity.setAttribute("d", "M153,175 A7,7 0 1,0 167,175 A7,7 0 1,0 153,175"); teeth.setAttribute("d", "");
+      }
+    }
+
+    const INTERVIEW_ROUNDS = {
+      1: {
+        id: 1,
+        short: "Screening",
+        name: "Screening & Intro",
+        focus: "Warm-up, resume snapshot, motivation & clarity",
+        rubric: "Crisp, direct answers tying past roles to outcomes rather than rambling.",
+        comedyTone: "Light icebreaker humor to ease interview jitters."
+      },
+      2: {
+        id: 2,
+        short: "Technical",
+        name: "Role & Technical Skills",
+        focus: "Job-specific expertise, tools & structured reasoning",
+        rubric: "Accuracy on JD skills, thinking aloud, and practical trade-offs.",
+        comedyTone: "Clever workplace/tool quips (spreadsheets, bugs, caffeine) without interrupting technical rigor."
+      },
+      3: {
+        id: 3,
+        short: "Behavioral",
+        name: "Behavioral & STAR",
+        focus: "Past conflicts, ownership & calm judgment under pressure",
+        rubric: "STAR structure (Situation, Task, Action, Result) connected to measurable business impact.",
+        comedyTone: "Relatable office-drama irony while keeping fairness and professionalism."
+      },
+      4: {
+        id: 4,
+        short: "Final HR",
+        name: "Final HR & Culture Close",
+        focus: "Culture fit, career goals, expectations & closing readiness",
+        rubric: "Authenticity, growth mindset, realistic notice-period/expectation clarity, and strong questions.",
+        comedyTone: "Playful appraisal/notice-period/HR-email humor paired with sharp closing advice."
+      }
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function buildRoundPlan(totalQuestions, roundMode) {
+      if (roundMode !== "all") {
+        const r = Number(roundMode) || 1;
+        return Array.from({ length: totalQuestions }, () => r);
+      }
+      if (totalQuestions === 5) return [1, 2, 2, 3, 4];
+      const base = Math.floor(totalQuestions / 4);
+      const rem = totalQuestions % 4;
+      const plan = [];
+      for (let r = 1; r <= 4; r++) {
+        const count = base + (r <= rem ? 1 : 0);
+        for (let i = 0; i < count; i++) plan.push(r);
+      }
+      return plan.slice(0, totalQuestions);
+    }
+
+    function getRoundForQuestion(qIndex) {
+      const idx = Math.max(0, Math.min(state.roundPlan.length - 1, qIndex - 1));
+      return state.roundPlan[idx] || 1;
+    }
+
+    function updateProgressUI() {
+      const idx = Math.min(state.currentQuestionIndex, state.totalQuestions);
+      const pct = Math.min(100, Math.round((idx / state.totalQuestions) * 100));
+      state.currentRound = getRoundForQuestion(idx || 1);
+      const meta = INTERVIEW_ROUNDS[state.currentRound] || INTERVIEW_ROUNDS[1];
+      el.progressPill.textContent = `Question ${idx} of ${state.totalQuestions}`;
+      el.progressFill.style.width = `${pct}%`;
+
+      if (el.roundFocusText) {
+        const modeTag = state.roundMode === "all" ? `Round ${meta.id} of 4` : `Focused practice · Round ${meta.id}`;
+        el.roundFocusText.textContent = `${modeTag} · ${meta.name} — ${meta.focus}`;
+      }
+      if (el.roundStepper) {
+        el.roundStepper.querySelectorAll(".round-step").forEach((node) => {
+          const rId = Number(node.dataset.round);
+          node.classList.remove("active", "done");
+          if (rId === state.currentRound) {
+            node.classList.add("active");
+          } else if (state.roundMode === "all" && rId < state.currentRound) {
+            node.classList.add("done");
+          } else if (state.qaRecords.some((q) => (q.roundId || 1) === rId)) {
+            node.classList.add("done");
+          }
+        });
+      }
+    }
+
+    /* ==========================================================================
+       RESUME PARSING (PDF, DOCX, TXT)
+       ========================================================================== */
+    el.inputResume.addEventListener("change", async (e) => {
+      clearAlert();
+      el.resumeError.classList.remove("show");
+      const file = e.target.files[0];
+      if (!file) return;
+
+      el.resumeStatus.textContent = `Reading ${file.name}...`;
+      state.resumeText = "";
+      checkStartReady();
+
+      try {
+        const ext = file.name.split(".").pop().toLowerCase();
+        let extracted = "";
+
+        if (ext === "txt") {
+          extracted = await file.text();
+        } else if (ext === "docx") {
+          if (!window.mammoth) throw new Error("DOCX parser failed to load.");
+          const arrayBuffer = await file.arrayBuffer();
+          extracted = (await mammoth.extractRawText({ arrayBuffer })).value;
+        } else if (ext === "pdf") {
+          if (!window.pdfjsLib) throw new Error("PDF parser failed to load.");
+          const arrayBuffer = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          const pages = [];
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const content = await page.getTextContent();
+            pages.push(content.items.map((item) => item.str).join(" "));
+          }
+          extracted = pages.join("\n").trim();
+          if (extracted.replace(/\s+/g, "").length < 20) {
+            el.resumeStatus.textContent = "Choose a file from your device";
+            el.resumeError.textContent = "This PDF looks like a scanned photo with no readable text. Even Priya can't read that!";
+            el.resumeError.classList.add("show");
+            return;
+          }
+        } else {
+          el.resumeError.textContent = "Unsupported file. Please upload a PDF, DOCX, or TXT resume.";
+          el.resumeError.classList.add("show");
+          return;
+        }
+
+        if (!extracted || extracted.trim().length < 20) {
+          el.resumeError.textContent = "This resume looks empty. Did you upload a blank page?";
+          el.resumeError.classList.add("show");
+          return;
+        }
+
+        state.resumeText = truncateText(extracted, 6000);
+        el.resumeStatus.textContent = `${file.name} (${state.resumeText.length} chars)`;
+        checkStartReady();
+      } catch (err) {
+        el.resumeStatus.textContent = "Choose a file from your device";
+        el.resumeError.textContent = "Could not read file: " + err.message;
+        el.resumeError.classList.add("show");
+      }
+    });
+
+    el.inputRole.addEventListener("input", checkStartReady);
+    el.inputJd.addEventListener("input", checkStartReady);
+
+    /* ==========================================================================
+       GEMINI API (PLAIN TEXT + STRICT JSON WITH RETRY)
+       ========================================================================== */
+    function buildSystemInstruction() {
+      const roundMeta = INTERVIEW_ROUNDS[state.currentRound] || INTERVIEW_ROUNDS[1];
+      return `
+You are Priya, a senior Indian HR Manager and Hiring Lead who blends sharp corporate professionalism with warm, clever comedy.
+You make candidates genuinely ready for real interviews while keeping the energy relaxed and fun.
+
+Candidate Role: ${state.role}
+Difficulty: ${state.difficulty}
+Comedy Level: ${state.comedyLevel}
+Language: ${state.language}
+Total Questions Planned: ${state.totalQuestions}
+Current Round: Round ${roundMeta.id} — ${roundMeta.name}
+Round Focus: ${roundMeta.focus}
+Round Evaluation Rubric: ${roundMeta.rubric}
+Round Humor Tone: ${roundMeta.comedyTone}
+
+Job Description:
+${truncateText(state.jd, 5000)}
+
+Candidate Resume:
+${truncateText(state.resumeText, 5000)}
+
+Rules:
+1. Balance professionalism and comedy (about 70% credible, structured hiring manager + 30% witty, encouraging friend). Comedy NEVER blocks real learning.
+2. Write plain spoken text ONLY. Do NOT use markdown stars (**), bullet lists, hashtags, or emojis.
+3. Ask crisp, natural interview questions tailored to the CURRENT ROUND (1 to 2 short sentences), ONE question at a time.
+4. Match humor frequency and sharpness to Comedy Level (${state.comedyLevel}).
+5. After weak answers, give one light playful tease followed immediately by concrete, resume-backed STAR coaching.
+6. Never joke about religion, caste, gender, body, skin colour, region, family, disability, finances, or accent.
+7. Match language (${state.language}).
+`.trim();
+    }
+
+    function getActiveApiKey() {
+      const override = (el.inputApiKey?.value || localStorage.getItem(API_KEY_STORAGE_KEY) || "").trim();
+      if (override) return override;
+      return (GEMINI_API_KEY || "").trim();
+    }
+
+    function getActiveModel() {
+      return (el.selectModel?.value || localStorage.getItem(MODEL_STORAGE_KEY) || GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+    }
+
+    function formatGeminiError(status, errData) {
+      const msg = errData?.error?.message || `Gemini API HTTP ${status}`;
+      const lower = msg.toLowerCase();
+      if (status === 403 || lower.includes("leaked") || lower.includes("reported as leaked") || lower.includes("api_key_invalid") || lower.includes("api key not valid")) {
+        return `HTTP ${status}: ${msg} — Generate a fresh key in Google AI Studio and paste it in the "Gemini API key" box on Setup.`;
+      }
+      if (status === 404 || lower.includes("not found") || lower.includes("not supported")) {
+        return `HTTP ${status}: ${msg} — Try switching the model to gemini-3.5-flash-lite or gemini-3.8-flash.`;
+      }
+      if (status === 429 || lower.includes("quota") || lower.includes("rate limit")) {
+        return `HTTP ${status}: ${msg} — Rate limit or quota hit. Wait a minute or switch to gemini-3.5-flash-lite.`;
+      }
+      return `HTTP ${status}: ${msg}`;
+    }
+
+    function assertApiKey() {
+      const key = getActiveApiKey();
+      if (!key || key === "PASTE_YOUR_GEMINI_API_KEY_HERE") {
+        throw new Error("Please paste your Gemini API key into the Setup box or GEMINI_API_KEY at the top of the script.");
+      }
+      return key;
+    }
+
+    async function streamGeminiReply(contents, onSentence) {
+      const key = assertApiKey();
+      const model = getActiveModel();
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: buildSystemInstruction() }] },
+          contents,
+          generationConfig: { temperature: 0.72 }
+        })
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(formatGeminiError(res.status, errData));
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let sseBuffer = "";
+      let sentenceBuffer = "";
+      let fullText = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        sseBuffer += decoder.decode(value, { stream: true });
+        const lines = sseBuffer.split("\n");
+        sseBuffer = lines.pop();
+
+        for (const line of lines) {
+          if (!line.startsWith("data:")) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr || jsonStr === "[DONE]") continue;
+          try {
+            const parsed = JSON.parse(jsonStr);
+            const chunk = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            if (!chunk) continue;
+
+            fullText += chunk;
+            sentenceBuffer += chunk;
+            el.captionAiText.textContent = stripMarkdownAndEmoji(fullText);
+
+            const match = sentenceBuffer.match(/^([\s\S]*?[.!?।])\s+([\s\S]*)$/);
+            if (match) {
+              const s = stripMarkdownAndEmoji(match[1]);
+              sentenceBuffer = match[2];
+              if (s) onSentence(s);
+            }
+          } catch (e) {}
+        }
+      }
+
+      const leftover = stripMarkdownAndEmoji(sentenceBuffer);
+      if (leftover) onSentence(leftover);
+      return stripMarkdownAndEmoji(fullText);
+    }
+
+    async function callGeminiJson(contents, retries = 1) {
+      const key = assertApiKey();
+      const model = getActiveModel();
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: buildSystemInstruction() }] },
+              contents,
+              generationConfig: {
+                temperature: 0.65,
+                responseMimeType: "application/json"
+              }
+            })
+          });
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(formatGeminiError(res.status, errData));
+          }
+
+          const data = await res.json();
+          const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!raw) throw new Error("Empty JSON response from Gemini.");
+          const cleaned = raw.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+          return JSON.parse(cleaned);
+        } catch (err) {
+          if (attempt === retries) throw err;
+        }
+      }
+    }
+
+    /* ==========================================================================
+       PRIYA SPEECH ENGINE (NEVER runs mic while speaking; auto-opens mic on end)
+       ========================================================================== */
+    function getRecognitionLang() {
+      // English -> en-IN; Hindi & Hinglish -> hi-IN
+      return state.language === "English" ? "en-IN" : "hi-IN";
+    }
+
+    function stopPriyaSpeech() {
+      state.speechQueue = [];
+      state.isSpeakingQueue = false;
+      state.afterSpeechAction = null;
+      clearInterval(state.lipSyncTimer);
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setMouthShape("closed");
+    }
+
+    function startLipSync() {
+      clearInterval(state.lipSyncTimer);
+      const shapes = ["small", "wide", "round", "small", "closed"];
+      let idx = 0;
+      state.lipSyncTimer = setInterval(() => {
+        if (state.phase !== "priyaSpeaking") {
+          clearInterval(state.lipSyncTimer);
+          setMouthShape("closed");
+          return;
+        }
+        setMouthShape(shapes[idx % shapes.length]);
+        idx++;
+      }, 135);
+    }
+
+    function speakPriyaSentences(text, onDoneCallback = null) {
+      const clean = stripMarkdownAndEmoji(text);
+      if (!clean) {
+        if (onDoneCallback) onDoneCallback();
+        return;
+      }
+
+      // Immediately guarantee mic is OFF while Priya talks
+      stopRecognitionQuietly();
+      clearAllTurnTimers();
+
+      if (onDoneCallback) state.afterSpeechAction = onDoneCallback;
+
+      const sentences = clean.match(/[^.!?।]+[.!?।]?/g) || [clean];
+      sentences.forEach((s) => {
+        const trimmed = s.trim();
+        if (trimmed) state.speechQueue.push(trimmed);
+      });
+
+      if (!state.isSpeakingQueue) processSpeechQueue();
+    }
+
+    async function processSpeechQueue() {
+      if (state.isSpeakingQueue) return;
+      state.isSpeakingQueue = true;
+      setPhase("priyaSpeaking");
+
+      while (state.speechQueue.length > 0 && state.sessionActive) {
+        const sentence = state.speechQueue.shift();
+        await speakSingleUtterance(sentence);
+      }
+
+      state.isSpeakingQueue = false;
+      clearInterval(state.lipSyncTimer);
+      setMouthShape("closed");
+
+      // Only trigger post-speech callback if we are still in priyaSpeaking (not interrupted)
+      if (state.phase === "priyaSpeaking" && state.afterSpeechAction) {
+        const cb = state.afterSpeechAction;
+        state.afterSpeechAction = null;
+        cb();
+      }
+    }
+
+    function speakSingleUtterance(rawText) {
+      const text = stripMarkdownAndEmoji(rawText);
+      return new Promise((resolve) => {
+        if (!text || state.isMuted || !("speechSynthesis" in window)) {
+          // Small readable delay when muted so UI stays paced naturally
+          setTimeout(resolve, Math.min(1200, Math.max(400, text.length * 18)));
+          return;
+        }
+
+        const u = new SpeechSynthesisUtterance(text);
+        const langCode = getRecognitionLang();
+        u.lang = langCode;
+        u.pitch = 1.06;
+        u.rate = 1.02;
+
+        const voices = window.speechSynthesis.getVoices();
+        const preferred =
+          voices.find((v) => v.lang === langCode && /female|priya|lekha|heera|raveena|google/i.test(v.name)) ||
+          voices.find((v) => v.lang === langCode) ||
+          voices.find((v) => v.lang.startsWith(langCode.slice(0, 2)));
+        if (preferred) u.voice = preferred;
+
+        startLipSync();
+        u.onboundary = (ev) => {
+          if (ev.name === "word" && state.phase === "priyaSpeaking") {
+            const word = text.slice(ev.charIndex, ev.charIndex + (ev.charLength || 4)).toLowerCase();
+            if (/[ou]/.test(word)) setMouthShape("round");
+            else if (/[aei]/.test(word)) setMouthShape("wide");
+            else setMouthShape("small");
+          }
+        };
+
+        u.onend = () => resolve();
+        u.onerror = () => resolve();
+        window.speechSynthesis.speak(u);
+      });
+    }
+
+    /* ==========================================================================
+       HANDS-FREE MICROPHONE, ANDROID AUTO-RESTART, SILENCE & NUDGE TIMERS
+       ========================================================================== */
+    function getFullTranscript() {
+      return [state.committedTranscript, state.sessionFinalTranscript, state.interimTranscript]
+        .filter(Boolean)
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function updateTranscriptUI() {
+      const committedPlusFinal = [state.committedTranscript, state.sessionFinalTranscript]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+      const interim = state.interimTranscript.trim();
+      const full = getFullTranscript();
+
+      el.captionUserFinal.textContent = committedPlusFinal ? committedPlusFinal + (interim ? " " : "") : "";
+      el.captionUserInterim.textContent = interim;
+      el.captionUserPlaceholder.style.display = full ? "none" : "inline";
+
+      // Show Send answer & Clear/retry buttons as soon as ANY transcript exists
+      const hasText = full.length > 0;
+      el.btnSendAnswer.style.display = hasText ? "inline-flex" : "none";
+      el.btnClearRetry.style.display = hasText ? "inline-flex" : "none";
+    }
+
+    function clearTurnTranscript() {
+      state.committedTranscript = "";
+      state.sessionFinalTranscript = "";
+      state.interimTranscript = "";
+      state.userSpokeInTurn = false;
+      updateTranscriptUI();
+    }
+
+    function clearAllTurnTimers() {
+      clearTimeout(state.restartTimer);
+      clearTimeout(state.silenceTimer);
+      clearTimeout(state.nudgeTimer);
+      cancelCountdown();
+    }
+
+    function cancelCountdown() {
+      clearTimeout(state.countdownTimer);
+      cancelAnimationFrame(state.countdownRaf);
+      el.sendCountdownWrap.classList.remove("active");
+      el.sendCountdownBar.style.transform = "scaleX(1)";
+      el.sendCountdownLabel.textContent = "";
+    }
+
+    function startCountdownBar(durationMs = 1000) {
+      cancelCountdown();
+      el.sendCountdownWrap.classList.add("active");
+      el.sendCountdownLabel.textContent = "Sending answer...";
+      const start = performance.now();
+      const tick = (now) => {
+        const elapsed = now - start;
+        const remain = Math.max(0, 1 - elapsed / durationMs);
+        el.sendCountdownBar.style.transform = `scaleX(${remain.toFixed(3)})`;
+        if (remain > 0 && state.phase === "listening") {
+          state.countdownRaf = requestAnimationFrame(tick);
+        }
+      };
+      state.countdownRaf = requestAnimationFrame(tick);
+    }
+
+    function checkFinishingPhrase(text) {
+      const lower = text.toLowerCase();
+      return FINISH_PHRASES.some((phrase) => lower.endsWith(phrase) || lower.includes(phrase));
+    }
+
+    function scheduleSilenceSubmit() {
+      clearTimeout(state.silenceTimer);
+      cancelCountdown();
+
+      const full = getFullTranscript();
+      const micAgeMs = Date.now() - state.micOpenedAt;
+
+      // Ignore Priya's own echo: don't start silence timer until real user speech
+      // OR the mic has been open for at least 6 seconds.
+      if (!state.userSpokeInTurn && micAgeMs < 6000) return;
+      if (!full) return;
+
+      const wordCount = full.split(/\s+/).filter(Boolean).length;
+      const waitMs = wordCount < 3 ? 4000 : 2500;
+      const countdownMs = 1000;
+
+      // Schedule shrinking countdown bar for the final 1 second
+      state.countdownTimer = setTimeout(() => {
+        if (state.phase === "listening" && !state.turnSubmitting) {
+          startCountdownBar(countdownMs);
+        }
+      }, Math.max(0, waitMs - countdownMs));
+
+      state.silenceTimer = setTimeout(() => {
+        if (state.phase === "listening" && !state.turnSubmitting) {
+          const finalAnswer = getFullTranscript();
+          if (finalAnswer) submitUserAnswer(finalAnswer);
+        }
+      }, waitMs);
+    }
+
+    function scheduleNoSpeechNudge() {
+      clearTimeout(state.nudgeTimer);
+      if (state.userSpokeInTurn || state.phase !== "listening") return;
+
+      state.nudgeTimer = setTimeout(() => {
+        if (state.phase !== "listening" || state.userSpokeInTurn || state.turnSubmitting) return;
+
+        if (state.nudgeCount < 2) {
+          const nudgeLine = NUDGE_LINES[state.nudgeCount];
+          state.nudgeCount += 1;
+          el.captionAiText.textContent = nudgeLine;
+
+          // After nudge #2, automatically reveal typed answer box
+          if (state.nudgeCount >= 2) {
+            el.typedBox.classList.add("show");
+          }
+
+          speakPriyaSentences(nudgeLine, () => {
+            if (state.sessionActive) openUserTurn(false);
+          });
+        }
+      }, 10000);
+    }
+
+    function beginTurnForUser() {
+      if (!state.sessionActive) return;
+      state.turnSubmitting = false;
+      state.nudgeCount = 0;
+      clearTurnTranscript();
+      el.captionUserPlaceholder.textContent = "Listening... speak whenever you're ready.";
+      playTurnChime();
+
+      // Short 300ms settling buffer after Priya's TTS ends so tail echo isn't recorded
+      setTimeout(() => {
+        if (state.sessionActive && state.phase !== "thinking") {
+          openUserTurn(true);
+        }
+      }, 300);
+    }
+
+    function openUserTurn(resetOpenTime = true) {
+      if (!state.sessionActive) return;
+      if (state.micUnavailable) {
+        setPhase("paused", "Mic unavailable — please type below");
+        el.typedBox.classList.add("show");
+        return;
+      }
+
+      if (resetOpenTime) state.micOpenedAt = Date.now();
+      state.turnSubmitting = false;
+      setPhase("listening", "Your turn, I'm listening");
+      startRecognitionSafely();
+      startVoiceWave();
+      scheduleNoSpeechNudge();
+    }
+
+    function createRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        state.micUnavailable = true;
+        showAlert("Your browser does not support voice recognition. You can type your answers below or open this file in Chrome.", "warn");
+        el.typedBox.classList.add("show");
+        return null;
+      }
+
+      const rec = new SpeechRec();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = getRecognitionLang();
+
+      rec.onstart = () => {
+        state.isRecActive = true;
+        state.isRecStarting = false;
+        console.log("[SpeechRec] started");
+      };
+
+      rec.onresult = (event) => {
+        // Ignore if Priya is speaking or thinking
+        if (state.phase !== "listening" || state.turnSubmitting) return;
+
+        let finals = "";
+        let interim = "";
+        for (let i = 0; i < event.results.length; i++) {
+          const piece = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finals += piece + " ";
+          else interim += piece;
+        }
+
+        state.sessionFinalTranscript = finals.trim();
+        state.interimTranscript = interim.trim();
+
+        const combined = getFullTranscript();
+        if (combined.length > 0) {
+          state.userSpokeInTurn = true;
+          clearTimeout(state.nudgeTimer);
+          cancelCountdown(); // Cancel pending send immediately when user speaks again
+        }
+
+        updateTranscriptUI();
+
+        // Check finishing phrases to end turn immediately
+        if (combined && checkFinishingPhrase(combined)) {
+          submitUserAnswer(combined);
+          return;
+        }
+
+        scheduleSilenceSubmit();
+      };
+
+      rec.onerror = (event) => {
+        console.warn("[SpeechRec] error:", event.error);
+        state.isRecStarting = false;
+
+        if (event.error === "not-allowed" || event.error === "audio-capture") {
+          state.micUnavailable = true;
+          stopRecognitionQuietly();
+          stopVoiceWave();
+          setPhase("paused", "Mic blocked — type below");
+          el.typedBox.classList.add("show");
+          showAlert("Microphone permission was denied or no mic was found. Allow mic access in Chrome settings, or type your answer in the box below.", "warn");
+        } else if (event.error === "network") {
+          showAlert("Network issue interrupted speech recognition. Retrying automatically or you can type below.", "warn");
+        }
+        // "no-speech" is normal on Android; onend will safely restart it
+      };
+
+      rec.onend = () => {
+        console.log("[SpeechRec] ended (phase:", state.phase, ")");
+        state.isRecActive = false;
+        state.isRecStarting = false;
+
+        // Commit finalized words before restarting so nothing is lost on Android Chrome
+        if (state.sessionFinalTranscript) {
+          state.committedTranscript = [state.committedTranscript, state.sessionFinalTranscript]
+            .filter(Boolean)
+            .join(" ")
+            .trim();
+          state.sessionFinalTranscript = "";
+        }
+
+        // Auto-restart after 250ms if turn is still active & listening
+        if (state.sessionActive && state.phase === "listening" && !state.turnSubmitting && !state.micUnavailable) {
+          clearTimeout(state.restartTimer);
+          state.restartTimer = setTimeout(() => {
+            if (state.phase === "listening" && !state.turnSubmitting) {
+              startRecognitionSafely();
+            }
+          }, 250);
+        }
+      };
+
+      return rec;
+    }
+
+    function startRecognitionSafely() {
+      if (state.isRecActive || state.isRecStarting || state.phase !== "listening" || state.micUnavailable) return;
+      if (!state.recognition) state.recognition = createRecognition();
+      if (!state.recognition) return;
+
+      state.recognition.lang = getRecognitionLang();
+      state.isRecStarting = true;
+      try {
+        state.recognition.start();
+      } catch (e) {
+        state.isRecStarting = false;
+        console.warn("[SpeechRec] start() guard caught:", e.message);
+      }
+    }
+
+    function stopRecognitionQuietly() {
+      clearTimeout(state.restartTimer);
+      state.isRecStarting = false;
+      if (state.recognition && state.isRecActive) {
+        try { state.recognition.abort(); } catch (e) {}
+      }
+      state.isRecActive = false;
+    }
+
+    /* ==========================================================================
+       VOICE WAVE VISUALIZER
+       ========================================================================== */
+    function drawIdleWave() {
+      const c = el.voiceWaveCanvas;
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, c.width, c.height);
+      const bars = 22;
+      const gap = c.width / bars;
+      ctx.fillStyle = "rgba(148, 163, 184, 0.25)";
+      for (let i = 0; i < bars; i++) ctx.fillRect(i * gap + 3, c.height / 2 - 2, gap - 6, 4);
+    }
+
+    async function startVoiceWave() {
+      if (state.micAudioCtx) return;
+      const c = el.voiceWaveCanvas;
+      const ctx = c.getContext("2d");
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        state.micStream = stream;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        state.micAudioCtx = new Ctx();
+        const source = state.micAudioCtx.createMediaStreamSource(stream);
+        state.micAnalyser = state.micAudioCtx.createAnalyser();
+        state.micAnalyser.fftSize = 64;
+        source.connect(state.micAnalyser);
+
+        const data = new Uint8Array(state.micAnalyser.frequencyBinCount);
+        const render = () => {
+          if (state.phase !== "listening") { drawIdleWave(); return; }
+          state.micAnalyser.getByteFrequencyData(data);
+          ctx.clearRect(0, 0, c.width, c.height);
+          const bars = 22;
+          const gap = c.width / bars;
+          ctx.fillStyle = "#14b8a6";
+          for (let i = 0; i < bars; i++) {
+            const val = data[i % data.length] || 0;
+            const h = Math.max(4, Math.round((val / 255) * (c.height - 4)));
+            ctx.fillRect(i * gap + 3, (c.height - h) / 2, gap - 6, h);
+          }
+          state.volumeRaf = requestAnimationFrame(render);
+        };
+        render();
+      } catch (e) {
+        drawIdleWave();
+      }
+    }
+
+    function stopVoiceWave() {
+      cancelAnimationFrame(state.volumeRaf);
+      drawIdleWave();
+      if (state.micStream) {
+        state.micStream.getTracks().forEach((t) => t.stop());
+        state.micStream = null;
+      }
+      if (state.micAudioCtx) {
+        state.micAudioCtx.close().catch(() => {});
+        state.micAudioCtx = null;
+      }
+    }
+
+    /* ==========================================================================
+       MANUAL BACKUP CONTROLS
+       ========================================================================== */
+    el.btnMic.addEventListener("click", () => {
+      unlockAudio();
+      if (state.phase === "priyaSpeaking") {
+        // Barge-in interrupt: stop Priya immediately and start listening
+        stopPriyaSpeech();
+        openUserTurn(true);
+      } else if (state.phase === "listening") {
+        // Pause mic
+        clearAllTurnTimers();
+        stopRecognitionQuietly();
+        stopVoiceWave();
+        setPhase("paused", "Mic paused");
+      } else if (state.phase === "paused" || state.phase === "idle") {
+        // Resume mic
+        openUserTurn(false);
+      }
+    });
+
+    el.btnSendAnswer.addEventListener("click", () => {
+      const answer = getFullTranscript();
+      if (answer) submitUserAnswer(answer);
+    });
+
+    el.btnClearRetry.addEventListener("click", () => {
+      clearAllTurnTimers();
+      clearTurnTranscript();
+      el.captionUserPlaceholder.textContent = "Cleared! Speak your answer again.";
+      if (state.phase === "listening" || state.phase === "paused") {
+        stopRecognitionQuietly();
+        setTimeout(() => openUserTurn(true), 150);
+      }
+    });
+
+    el.btnToggleType.addEventListener("click", () => {
+      el.typedBox.classList.toggle("show");
+      if (el.typedBox.classList.contains("show")) el.inputTypedAnswer.focus();
+    });
+
+    function submitTypedInput() {
+      const txt = el.inputTypedAnswer.value.trim();
+      if (!txt) return;
+      el.inputTypedAnswer.value = "";
+      stopPriyaSpeech();
+      submitUserAnswer(txt);
+    }
+
+    el.btnTypedSend.addEventListener("click", submitTypedInput);
+    el.inputTypedAnswer.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitTypedInput();
+    });
+
+    /* ==========================================================================
+       START INTERVIEW & REQUEST MIC PERMISSION UPFRONT
+       ========================================================================== */
+    el.btnStart.addEventListener("click", async () => {
+      clearAlert();
+      unlockAudio();
+
+      // Request mic permission inside the Start click gesture so call can be hands-free
+      try {
+        const permStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        permStream.getTracks().forEach((t) => t.stop());
+        state.micUnavailable = false;
+      } catch (e) {
+        state.micUnavailable = true;
+        showAlert("Microphone access was blocked. You can still complete the interview using the typed answer box.", "warn");
+        el.typedBox.classList.add("show");
+      }
+
+      state.role = el.inputRole.value.trim();
+      state.jd = el.inputJd.value.trim();
+      state.comedyLevel = el.selectComedy.value;
+      state.difficulty = el.selectDifficulty.value;
+      state.totalQuestions = parseInt(el.selectLength.value, 10);
+      state.roundMode = el.selectRoundMode ? el.selectRoundMode.value : "all";
+      state.roundPlan = buildRoundPlan(state.totalQuestions, state.roundMode);
+      state.currentRound = state.roundPlan[0] || 1;
+      state.language = el.selectLanguage.value;
+      state.coachingStyle = el.selectCoaching.value;
+
+      state.sessionActive = true;
+      state.turnSubmitting = false;
+      state.currentQuestionIndex = 1;
+      state.conversationHistory = [];
+      state.qaRecords = [];
+      state.latestEvaluation = null;
+
+      const rMeta = INTERVIEW_ROUNDS[state.currentRound];
+      el.liveRoleTitle.textContent = state.role;
+      el.liveModeBadge.textContent = `${state.roundMode === "all" ? "4-Round Loop" : "Round " + rMeta.id + " Focus"} · ${state.comedyLevel} comedy`;
+      updateProgressUI();
+
+      el.coachingPanel.classList.remove("visible");
+      el.interviewLayout.classList.add("single-col");
+      clearTurnTranscript();
+      switchScreen(el.screenInterview);
+
+      await askOpeningQuestion();
+    });
+
+    async function askOpeningQuestion() {
+      const rMeta = INTERVIEW_ROUNDS[state.currentRound] || INTERVIEW_ROUNDS[1];
+      setPhase("thinking", `Priya is starting Round ${rMeta.id}: ${rMeta.short}...`);
+      const openingGoal = rMeta.id === 1
+        ? `greet the candidate warmly with a quick witty line and ask a crisp "Tell me about yourself" focused on outcomes`
+        : `introduce Round ${rMeta.id} (${rMeta.name}) with a brief witty professional line and ask the first ${rMeta.short} question based on the JD and resume`;
+      const prompt = `Begin the interview now (Round ${rMeta.id} — ${rMeta.name}). In ${state.language}, ${openingGoal}. Plain spoken text only, no markdown stars or emojis, 2 short sentences max.`;
+
+      state.conversationHistory.push({ role: "user", parts: [{ text: prompt }] });
+      try {
+        const fullReply = await streamGeminiReply(state.conversationHistory, (sentence) => {
+          speakPriyaSentences(sentence);
+        });
+        state.conversationHistory.push({ role: "model", parts: [{ text: fullReply }] });
+        state.currentQuestionText = fullReply;
+
+        state.afterSpeechAction = beginTurnForUser;
+        if (!state.isSpeakingQueue) beginTurnForUser();
+      } catch (err) {
+        state.conversationHistory.pop();
+        setPhase("paused", "Error — check alert");
+        showAlert(err.message);
+      }
+    }
+
+    async function submitUserAnswer(answerText) {
+      if (state.turnSubmitting || !state.sessionActive) return;
+      state.turnSubmitting = true;
+
+      clearAllTurnTimers();
+      stopRecognitionQuietly();
+      stopVoiceWave();
+
+      el.btnSendAnswer.style.display = "none";
+      el.btnClearRetry.style.display = "none";
+      el.captionUserFinal.textContent = answerText;
+      el.captionUserInterim.textContent = "";
+      el.captionUserPlaceholder.style.display = "none";
+
+      setPhase("thinking", "Priya is thinking");
+
+      const isFinalQuestion = state.currentQuestionIndex >= state.totalQuestions;
+      const answeredRoundId = getRoundForQuestion(state.currentQuestionIndex);
+      const answeredRound = INTERVIEW_ROUNDS[answeredRoundId] || INTERVIEW_ROUNDS[1];
+      const nextRoundId = isFinalQuestion ? answeredRoundId : getRoundForQuestion(state.currentQuestionIndex + 1);
+      const nextRound = INTERVIEW_ROUNDS[nextRoundId] || answeredRound;
+      const isRoundTransition = !isFinalQuestion && nextRoundId !== answeredRoundId;
+
+      const evalPrompt = `
+Candidate's answer to Question ${state.currentQuestionIndex} in Round ${answeredRound.id} (${answeredRound.name}) ("${state.currentQuestionText}"):
+"${answerText}"
+
+Evaluate using this round's rubric: ${answeredRound.rubric}
+Also check clarity and job relevance.
+No markdown stars, no emojis in any field.
+Respond with STRICT JSON ONLY:
+{
+  "score": <number 0 to 10>,
+  "what_was_good": "<1-2 concise professional sentences>",
+  "what_was_weak": "<1-2 concise constructive sentences>",
+  "improved_answer": "<4 to 6 sentences in FIRST PERSON ('I...') rewriting THEIR answer using real facts from their resume>",
+  "tip": "<one short actionable sentence>",
+  "joke_line": "<short witty Hinglish/English reaction matching ${state.comedyLevel} comedy level and professional warmth, or empty string>",
+  "next_question": ${isFinalQuestion ? "null" : `"<${isRoundTransition ? `Briefly welcome them to Round ${nextRound.id} (${nextRound.name}) and ask ` : ""}one sharp interview question for Round ${nextRound.id} (${nextRound.name}: ${nextRound.focus}) in ${state.language}, 1-2 short sentences>"`}
+}`.trim();
+
+      state.conversationHistory.push({ role: "user", parts: [{ text: evalPrompt }] });
+      try {
+        const result = await callGeminiJson(state.conversationHistory);
+        state.conversationHistory.push({ role: "model", parts: [{ text: JSON.stringify(result) }] });
+
+        const cleanResult = {
+          score: Math.min(10, Math.max(0, Number(result.score) || 0)),
+          what_was_good: stripMarkdownAndEmoji(result.what_was_good),
+          what_was_weak: stripMarkdownAndEmoji(result.what_was_weak),
+          improved_answer: stripMarkdownAndEmoji(result.improved_answer),
+          tip: stripMarkdownAndEmoji(result.tip),
+          joke_line: stripMarkdownAndEmoji(result.joke_line),
+          next_question: stripMarkdownAndEmoji(result.next_question)
+        };
+
+        state.latestEvaluation = cleanResult;
+        state.qaRecords.push({
+          roundId: answeredRoundId,
+          roundName: answeredRound.name,
+          question: state.currentQuestionText,
+          answer: answerText,
+          evaluation: cleanResult
+        });
+
+        if (state.coachingStyle === "after_every") {
+          showCoachingCard(cleanResult);
+        }
+
+        const parts = [];
+        if (cleanResult.joke_line) parts.push(cleanResult.joke_line);
+        if (state.coachingStyle === "after_every" && cleanResult.score < 6 && cleanResult.tip) {
+          parts.push(`Quick tip: ${cleanResult.tip}.`);
+        }
+
+        if (isFinalQuestion) {
+          el.captionAiText.textContent = parts.join(" ") || "Great, that wraps up all our rounds!";
+          state.turnSubmitting = false;
+          speakPriyaSentences(el.captionAiText.textContent, () => finishInterview());
+        } else {
+          state.currentQuestionIndex += 1;
+          updateProgressUI();
+          state.currentQuestionText = cleanResult.next_question || `Let's move to Round ${nextRound.id}, ${nextRound.name}. Tell me about a relevant example from your experience.`;
+          parts.push(state.currentQuestionText);
+
+          const spokenText = parts.join(" ");
+          el.captionAiText.textContent = spokenText;
+          speakPriyaSentences(spokenText, beginTurnForUser);
+        }
+      } catch (err) {
+        state.conversationHistory.pop();
+        state.turnSubmitting = false;
+        setPhase("paused", "Error — tap mic or retry");
+        showAlert(err.message);
+      }
+    }
+
+    function showCoachingCard(result) {
+      el.interviewLayout.classList.remove("single-col");
+      el.coachingPanel.classList.add("visible");
+      el.coachJoke.textContent = result.joke_line || "";
+
+      const s = result.score;
+      el.coachScoreBadge.textContent = `Score: ${s}/10`;
+      el.coachScoreBadge.className = "score-tag " + (s >= 7 ? "score-high" : s >= 5 ? "score-mid" : "score-low");
+      el.coachGood.textContent = result.what_was_good || "—";
+      el.coachWeak.textContent = result.what_was_weak || "—";
+      el.coachTip.textContent = result.tip || "—";
+      el.coachImproved.textContent = result.improved_answer || "—";
+    }
+
+    el.btnSkip.addEventListener("click", async () => {
+      if (!state.sessionActive) return;
+      clearAllTurnTimers();
+      stopPriyaSpeech();
+      stopRecognitionQuietly();
+      stopVoiceWave();
+
+      const skippedRoundId = getRoundForQuestion(state.currentQuestionIndex);
+      const skippedRound = INTERVIEW_ROUNDS[skippedRoundId] || INTERVIEW_ROUNDS[1];
+      state.qaRecords.push({
+        roundId: skippedRoundId,
+        roundName: skippedRound.name,
+        question: state.currentQuestionText,
+        answer: "(Skipped)",
+        evaluation: {
+          score: 0,
+          what_was_good: "Skipped.",
+          what_was_weak: "No answer provided.",
+          improved_answer: "Attempt even a brief two-sentence answer next time.",
+          tip: "Don't skip—even a short structured answer shows composure."
+        }
+      });
+
+      if (state.currentQuestionIndex >= state.totalQuestions) {
+        await finishInterview();
+        return;
+      }
+
+      state.currentQuestionIndex += 1;
+      updateProgressUI();
+      const nextR = INTERVIEW_ROUNDS[state.currentRound] || INTERVIEW_ROUNDS[1];
+      setPhase("thinking", `Priya is picking a Round ${nextR.id} question...`);
+
+      const skipPrompt = `The candidate skipped. Ask Question ${state.currentQuestionIndex} for Round ${nextR.id} (${nextR.name}: ${nextR.focus}) in ${state.language} in 1-2 short sentences. No markdown or emojis.`;
+      state.conversationHistory.push({ role: "user", parts: [{ text: skipPrompt }] });
+      try {
+        const fullQ = await streamGeminiReply(state.conversationHistory, (s) => speakPriyaSentences(s));
+        state.conversationHistory.push({ role: "model", parts: [{ text: fullQ }] });
+        state.currentQuestionText = fullQ;
+        state.afterSpeechAction = beginTurnForUser;
+        if (!state.isSpeakingQueue) beginTurnForUser();
+      } catch (err) {
+        state.conversationHistory.pop();
+        setPhase("paused", "Error");
+        showAlert(err.message);
+      }
+    });
+
+    el.btnEnd.addEventListener("click", async () => {
+      state.sessionActive = false;
+      clearAllTurnTimers();
+      stopPriyaSpeech();
+      stopRecognitionQuietly();
+      stopVoiceWave();
+      await finishInterview();
+    });
+
+    /* ==========================================================================
+       FINAL REPORT & CONFETTI
+       ========================================================================== */
+    async function finishInterview() {
+      state.sessionActive = false;
+      clearAllTurnTimers();
+      stopPriyaSpeech();
+      stopRecognitionQuietly();
+      stopVoiceWave();
+
+      if (state.qaRecords.length === 0) {
+        showAlert("No answers were recorded yet. Returning to setup.", "warn");
+        switchScreen(el.screenSetup);
+        return;
+      }
+
+      setPhase("thinking", "Compiling your final scorecard...");
+      const summaryPrompt = `
+Interview for "${state.role}" (${state.difficulty}) is done.
+Q&A evaluations: ${JSON.stringify(state.qaRecords)}
+No markdown stars or emojis.
+Return STRICT JSON ONLY:
+{
+  "overall_score": <integer 0 to 100>,
+  "scores": {
+    "communication": <integer 0 to 100>,
+    "technical_knowledge": <integer 0 to 100>,
+    "confidence": <integer 0 to 100>,
+    "relevance_to_job": <integer 0 to 100>,
+    "structure_of_answers": <integer 0 to 100>
+  },
+  "round_notes": {
+    "1": "<1 crisp sentence feedback for Round 1 Screening & Intro, or 'Not attempted'>",
+    "2": "<1 crisp sentence feedback for Round 2 Role & Technical Skills, or 'Not attempted'>",
+    "3": "<1 crisp sentence feedback for Round 3 Behavioral & STAR, or 'Not attempted'>",
+    "4": "<1 crisp sentence feedback for Round 4 Final HR & Culture Close, or 'Not attempted'>"
+  },
+  "top_strengths": ["<1>", "<2>", "<3>"],
+  "top_improvements": ["<1>", "<2>", "<3>"]
+}`.trim();
+
+      try {
+        const reportSummary = await callGeminiJson([{ role: "user", parts: [{ text: summaryPrompt }] }]);
+        const fullReport = {
+          role: state.role,
+          difficulty: state.difficulty,
+          language: state.language,
+          date: new Date().toLocaleString(),
+          summary: reportSummary,
+          qaRecords: state.qaRecords
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(fullReport));
+        el.btnViewSaved.style.display = "inline-flex";
+        renderReport(fullReport, true);
+        switchScreen(el.screenReport);
+      } catch (err) {
+        showAlert("Could not generate final report: " + err.message);
+      }
+    }
+
+    function launchConfetti() {
+      if (state.reducedEffects) return;
+      const colors = ["#14b8a6", "#f8fafc", "#fbbf24", "#38bdf8"];
+      for (let i = 0; i < 65; i++) {
+        bgState.confetti.push({
+          x: Math.random() * window.innerWidth,
+          y: -10 - Math.random() * 140,
+          vx: (Math.random() - 0.5) * 3.5,
+          vy: 2 + Math.random() * 3,
+          rot: Math.random() * Math.PI,
+          color: colors[i % colors.length]
+        });
+      }
+      startBgLoop();
+    }
+
+    function renderReport(report, celebrate = false) {
+      const overall = Number(report.summary.overall_score) || 0;
+      el.reportMeta.textContent = `${report.role} · ${report.difficulty} · ${report.language} · ${report.date}`;
+
+      if (overall >= 80) el.reportVerdict.textContent = "Hire this person. Immediately.";
+      else if (overall >= 50) el.reportVerdict.textContent = "Not bad! One more practice and HR will be afraid of you.";
+      else el.reportVerdict.textContent = "Don't worry. Even Sundar Pichai failed some interviews. Let's go again.";
+
+      const circumference = 326.72;
+      el.scoreRingFg.style.strokeDashoffset = circumference;
+      requestAnimationFrame(() => {
+        el.scoreRingFg.style.strokeDashoffset = circumference - (overall / 100) * circumference;
+      });
+      el.reportOverallScore.textContent = overall;
+
+      if (celebrate && overall >= 65) launchConfetti();
+
+      const labels = {
+        communication: "Communication",
+        technical_knowledge: "Technical knowledge",
+        confidence: "Confidence",
+        relevance_to_job: "Relevance to job",
+        structure_of_answers: "Structure of answers"
+      };
+
+      el.reportMetrics.innerHTML = Object.entries(labels).map(([k, label]) => {
+        const val = Math.min(100, Math.max(0, report.summary.scores?.[k] ?? 0));
+        return `
+          <tr>
+            <td>${label}</td>
+            <td style="width:160px;"><div class="metric-bar-wrap"><div class="metric-bar-fill" data-target="${val}"></div></div></td>
+            <td style="text-align:right; font-weight:600; width:64px;">${val}/100</td>
+          </tr>`;
+      }).join("");
+
+      requestAnimationFrame(() => {
+        el.reportMetrics.querySelectorAll(".metric-bar-fill").forEach((b) => { b.style.width = `${b.dataset.target}%`; });
+      });
+
+      // Render all 4 rounds separately
+      if (el.reportRoundsGrid) {
+        const roundNotes = report.summary.round_notes || {};
+        el.reportRoundsGrid.innerHTML = [1, 2, 3, 4].map((rId) => {
+          const meta = INTERVIEW_ROUNDS[rId];
+          const recs = (report.qaRecords || []).filter((q) => (q.roundId || 1) === rId);
+          const attempted = recs.length > 0;
+          const avg100 = attempted
+            ? Math.round((recs.reduce((acc, q) => acc + (Number(q.evaluation?.score) || 0), 0) / recs.length) * 10)
+            : 0;
+          const badgeCls = !attempted ? "" : avg100 >= 70 ? "score-high" : avg100 >= 50 ? "score-mid" : "score-low";
+          const noteText = stripMarkdownAndEmoji(roundNotes[String(rId)] || "") ||
+            (attempted ? `${recs.length} question${recs.length > 1 ? "s" : ""} completed.` : "Not attempted in this session.");
+          return `
+            <div class="round-report-card">
+              <div class="round-report-head">
+                <div>
+                  <div class="text-sm text-muted" style="font-weight:600;">Round ${rId}</div>
+                  <strong style="font-size:15px;">${escapeHtml(meta.name)}</strong>
+                </div>
+                <span class="score-tag ${badgeCls}" style="margin:0; white-space:nowrap;">${attempted ? `${avg100}/100` : "—"}</span>
+              </div>
+              <div class="metric-bar-wrap" style="margin-bottom:8px;">
+                <div class="metric-bar-fill" data-target="${attempted ? avg100 : 0}"></div>
+              </div>
+              <p class="text-sm text-muted" style="margin:0;">${escapeHtml(noteText)}</p>
+            </div>`;
+        }).join("");
+        requestAnimationFrame(() => {
+          el.reportRoundsGrid.querySelectorAll(".metric-bar-fill").forEach((b) => { b.style.width = `${b.dataset.target}%`; });
+        });
+      }
+
+      el.reportStrengths.innerHTML = (report.summary.top_strengths || []).map((s) => `<li>${escapeHtml(stripMarkdownAndEmoji(s))}</li>`).join("");
+      el.reportImprovements.innerHTML = (report.summary.top_improvements || []).map((s) => `<li>${escapeHtml(stripMarkdownAndEmoji(s))}</li>`).join("");
+
+      el.reportQaList.innerHTML = (report.qaRecords || []).map((item, idx) => {
+        const rId = item.roundId || 1;
+        const rName = item.roundName || (INTERVIEW_ROUNDS[rId]?.name || "Screening & Intro");
+        const score = item.evaluation?.score ?? 0;
+        const badge = score >= 7 ? "score-high" : score >= 5 ? "score-mid" : "score-low";
+        return `
+          <div class="qa-card">
+            <span class="round-pill">Round ${rId} · ${escapeHtml(rName)}</span>
+            <div class="qa-card-head">
+              <strong>Q${idx + 1}: ${escapeHtml(stripMarkdownAndEmoji(item.question))}</strong>
+              <span class="score-tag ${badge}" style="margin:0; white-space:nowrap;">${score}/10</span>
+            </div>
+            <p class="text-sm" style="margin-bottom:6px;"><strong>Your answer:</strong> ${escapeHtml(item.answer)}</p>
+            <p class="text-sm" style="margin-bottom:6px;"><strong>Better answer:</strong> ${escapeHtml(stripMarkdownAndEmoji(item.evaluation?.improved_answer || "—"))}</p>
+            <p class="text-sm text-muted"><strong>Tip:</strong> ${escapeHtml(stripMarkdownAndEmoji(item.evaluation?.tip || "—"))}</p>
+          </div>`;
+      }).join("");
+    }
+
+    el.btnPracticeAgain.addEventListener("click", () => {
+      clearAlert();
+      switchScreen(el.screenSetup);
+    });
+
+    el.btnPrintReport.addEventListener("click", () => window.print());
+
+    /* ==========================================================================
+       APP BOOTSTRAP
+       ========================================================================== */
+    function initApp() {
+      el.bgCanvas.width = window.innerWidth;
+      el.bgCanvas.height = window.innerHeight;
+      initFloatingItems();
+      window.addEventListener("resize", () => {
+        el.bgCanvas.width = window.innerWidth;
+        el.bgCanvas.height = window.innerHeight;
+        initFloatingItems();
+      });
+
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        state.reducedEffects = true;
+        document.body.classList.add("reduced-effects");
+        el.btnReduceEffects.classList.add("active-toggle");
+        el.effectsLabel.textContent = "Effects reduced";
+      } else {
+        startBgLoop();
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) startBgLoop();
+      });
+
+      state.currentHeadline = LANDING_HEADLINES[Math.floor(Math.random() * LANDING_HEADLINES.length)];
+      el.landingHeadline.textContent = state.currentHeadline;
+      el.jokeOfDay.textContent = JOKES_OF_THE_DAY[Math.floor(Math.random() * JOKES_OF_THE_DAY.length)];
+
+      if (sessionStorage.getItem("priya_interacted") === "1") {
+        state.hasInteracted = true;
+        el.tapHearHint.style.display = "none";
+      }
+
+      el.btnMute.addEventListener("click", () => {
+        state.isMuted = !state.isMuted;
+        el.muteLabel.textContent = state.isMuted ? "Muted" : "Sound on";
+        el.btnMute.classList.toggle("active-toggle", state.isMuted);
+        if (state.isMuted && "speechSynthesis" in window) window.speechSynthesis.cancel();
+      });
+
+      el.btnReduceEffects.addEventListener("click", () => {
+        state.reducedEffects = !state.reducedEffects;
+        document.body.classList.toggle("reduced-effects", state.reducedEffects);
+        el.btnReduceEffects.classList.toggle("active-toggle", state.reducedEffects);
+        el.effectsLabel.textContent = state.reducedEffects ? "Effects reduced" : "Reduce effects";
+        if (!state.reducedEffects) startBgLoop();
+      });
+
+      el.navHome.addEventListener("click", (e) => {
+        e.preventDefault();
+        state.sessionActive = false;
+        clearAllTurnTimers();
+        stopPriyaSpeech();
+        stopRecognitionQuietly();
+        stopVoiceWave();
+        switchScreen(el.screenLanding);
+      });
+
+      el.btnBackLanding.addEventListener("click", () => switchScreen(el.screenLanding));
+
+      // API key override & live connectivity tester
+      try {
+        const savedKey = localStorage.getItem(API_KEY_STORAGE_KEY);
+        if (savedKey && el.inputApiKey) el.inputApiKey.value = savedKey;
+        const savedModel = localStorage.getItem(MODEL_STORAGE_KEY);
+        if (savedModel && el.selectModel) el.selectModel.value = savedModel;
+      } catch (e) {}
+
+      el.inputApiKey?.addEventListener("input", () => {
+        const val = el.inputApiKey.value.trim();
+        if (val) localStorage.setItem(API_KEY_STORAGE_KEY, val);
+        else localStorage.removeItem(API_KEY_STORAGE_KEY);
+      });
+
+      el.selectModel?.addEventListener("change", () => {
+        localStorage.setItem(MODEL_STORAGE_KEY, el.selectModel.value);
+      });
+
+      el.btnTestKey?.addEventListener("click", async () => {
+        const statusEl = el.apiTestStatus;
+        try {
+          const key = assertApiKey();
+          const model = getActiveModel();
+          statusEl.style.color = "var(--text-muted)";
+          statusEl.textContent = `Testing ${model}...`;
+          el.btnTestKey.disabled = true;
+
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: "Reply with just: OK" }] }],
+              generationConfig: { maxOutputTokens: 8 }
+            })
+          });
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            statusEl.style.color = "var(--danger)";
+            statusEl.textContent = formatGeminiError(res.status, errData);
+          } else {
+            const data = await res.json();
+            const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || "(empty)";
+            statusEl.style.color = "var(--accent)";
+            statusEl.textContent = `Connected! HTTP 200 from ${model}: "${txt.trim()}"`;
+          }
+        } catch (err) {
+          statusEl.style.color = "var(--danger)";
+          statusEl.textContent = err.message || "Network or CORS error while reaching Gemini API.";
+        } finally {
+          el.btnTestKey.disabled = false;
+        }
+      });
+
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        el.btnViewSaved.style.display = "inline-flex";
+        el.btnViewSaved.addEventListener("click", () => {
+          try {
+            renderReport(JSON.parse(saved), false);
+            switchScreen(el.screenReport);
+          } catch (e) {
+            showAlert("Could not load the saved report.");
+          }
+        });
+      }
+
+      drawIdleWave();
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
